@@ -1,0 +1,48 @@
+# Collatz Tools
+
+Companion computational toolchain for John Odom's research on the Collatz (3x+1) conjecture.
+
+This repo holds scripts only. The notes, cited papers and all run output live in the research
+folder `C:\Users\Owner\source\repos\CollatzResearch`. Run the scripts from there so output lands in
+its `data/`.
+
+## Layout
+
+```
+.
+├── parity_formula.py  -- parity word of n until it reaches 4, nested 3x+1 / x/2 formula,
+│                         its expansion (3^k x + c)/2^m, the check f(n) = 4 and the inverse
+└── patterns.py        -- states candidate patterns (P1-P8) and checks them on every n in a range
+```
+
+## Requirements
+
+- Python 3.10 or later, standard library only (`py -3` on this machine is 3.14).
+
+## Scripts
+
+### parity_formula.py
+
+```sh
+py -3 ../collatz-tools/parity_formula.py 3 7 27 [--max-nested 400]
+py -3 ../collatz-tools/parity_formula.py --range 1 10000 --csv data/parity/parity_1_10000.csv --quiet
+```
+
+The map is x -> 3x+1 (odd, letter O) and x -> x/2 (even, letter E), followed until the value first
+equals 4. The composition of the steps is f(x) = (3^k x + c)/2^m with
+c = sum_i 3^(k-1-i) 2^(e_i) (e_i = E steps before the i-th O). Every result is checked exactly
+(f(n) = 4 in integers). CSV columns: `n, steps, k, m, c, word, run_length, e, max_value`.
+
+### patterns.py
+
+```sh
+py -3 ../collatz-tools/patterns.py 1 1000000 [--out data/parity/patterns_1_1000000.txt] [--prefix-bits 12]
+```
+
+Prints each pattern as `[HOLDS]` / `[FAILS]` with the number of cases checked and the first
+counterexamples, then descriptive statistics. Exit code 1 if any pattern fails. 10^6 takes about a
+minute.
+
+## Expected output
+
+`patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
