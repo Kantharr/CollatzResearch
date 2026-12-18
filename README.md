@@ -16,7 +16,9 @@ its `data/`.
 ├── kmtable.py         -- route A: words grouped by (k, m); bounds on c and n, the word <-> n
 │                         correspondence, and a backward enumeration of all words with m <= M
 ├── backtree.py        -- route B: the tree of numbers leading into 4, level by level (L steps)
-└── cmod3.py           -- route C: the condition 3^k | 2^(m+2) - c, read backwards from 4
+├── cmod3.py           -- route C: the condition 3^k | 2^(m+2) - c, read backwards from 4
+└── cycles.py          -- route D: the cycle equation n (2^m - 3^k) = c; short-cycle search and the
+                          continued-fraction lower bound on cycle length
 ```
 
 ## Requirements
@@ -84,6 +86,18 @@ prefix by prefix, that exactly one allowed last position in every 3^(k-1) meets 
 resulting bound |N(k, m) - W(k, m)/3^(k-1)| < C(m-2, k-1) on the exact counts from the tree. Also
 measures the residues of odd tree nodes and of c mod 9, 27, 81. About 45 s.
 
+### cycles.py
+
+```sh
+py -3 ../collatz-tools/cycles.py --max-l 40 --out data/cycles
+```
+
+Searches every cyclic word of length <= MAX_L with no OO for (2^m - 3^k) | c, runs each hit to confirm
+the cycle, and checks the product identity 2^m/3^k = prod (1 + 1/(3x)) on the cycles found. Then
+computes, for several verification limits X0, the fraction with the smallest denominator in
+(log2 3, log2(3 + 1/X0)): the least k and m a nontrivial cycle could have (Eliahou's method), and the
+X0 at which each bound starts. Needs `mpmath`. Length 40 takes about 2 minutes (34: 6 s).
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
@@ -100,3 +114,9 @@ N_60 = 1,315,036; 6,300,340 n reach 4 in at most 60 steps.
 `cmod3.py --max-m 24 --tree-depth 56`: 11,100,774 words, 4,733 congruent, all with integral walks
 and n > 0 (C1 `HOLDS`); 2,079,527 prefixes, each floor/ceil of A/3^(k-1) (C4 `HOLDS`); the bound
 holds on all 756 pairs with k + m <= 56.
+
+
+`cycles.py --max-l 40`: 165,580,180 words, 103 hits, 5 cycles ({0}, {1, 4, 2}, {-1, -2}, the 5-cycle
+through -5, the 18-cycle through -17). X0 = 2^40 gives m >= 17,087,915 (Eliahou 1993). X0 = 2^71 gives
+k >= 72,057,431,991 and length >= 186,265,759,595. The next bound (length 355,504,839,929) starts at
+X0 = 3780.385 * 2^60.
