@@ -108,7 +108,8 @@ def admS (k m : ℕ) : Finset (Finset ℕ) :=
 def Wc (k m : ℕ) : ℕ := (admS k m).card
 
 /-- `N(k, m)`: the number of admissible e-sequences meeting `3^k ∣ 2^(m+2) - c`. By A3 and C1 these
-are exactly the `n ≥ 3` that first reach 4 with `k` odd and `m` even steps. -/
+are exactly the `n ≥ 3` that first reach 4 with `k` odd and `m` even steps (`Nc_eq_card_real` in
+`Count.lean`). -/
 def Nc (k m : ℕ) : ℕ := ((admS k m).filter (fun s => (3 : ℤ) ^ k ∣ 2 ^ (m + 2) - cS s)).card
 
 /-- The prefixes `{e_0, ..., e_(k-2)}`: `k - 1` positions in `[0, m-3]`. -/

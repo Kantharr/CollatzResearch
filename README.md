@@ -155,6 +155,7 @@ X0 = 3780.385 * 2^60.
 | | `C4_window`: exactly one allowed last position in every 3^(k-1) consecutive ones works | 2.4 |
 | | `C4_count`: the count over A consecutive positions is ⌊A/3^(k-1)⌋ or one more; `A4_target` supplies its hypothesis | 2.2, 2.4 |
 | `Collatz/C4Sum.lean` | `C4_sum`: summed over the C(m-2, k-1) prefixes, \|3^(k-1) N - W\| ≤ (3^(k-1) - 1) C(m-2, k-1), where W counts admissible e-sequences and N those with 3^k ∣ 2^(m+2) - c; `C4_sum_lt`: \|N - W/3^(k-1)\| < C(m-2, k-1) for m ≥ k + 1 | 2.4 |
+| `Collatz/Count.lean` | `cOf_eq_cS`: the two definitions of c agree; `Nc_eq_card_real`: N(k, m) is exactly the number of n ≥ 3 that first reach 4 after k + m steps, k of them odd (bijection via A3 and `real_word`); `C4_real`: the C4 bound for those numbers | 2.2, 2.4 |
 
 Build (the Mathlib packages under `lean/.lake/packages` are hard links to another local checkout and
 are not in the repository; on a fresh clone `lake exe cache get` fetches them):
