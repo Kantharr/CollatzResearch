@@ -19,8 +19,9 @@ its `data/`.
 ├── cmod3.py           -- route C: the condition 3^k | 2^(m+2) - c, read backwards from 4
 ├── cycles.py          -- route D: the cycle equation n (2^m - 3^k) = c; short-cycle search and the
 │                         continued-fraction lower bound on cycle length
-└── products.py        -- route E: c as a double-base chain, and P(n) = 1 + c/(3^k n) = 2^(m+2)/(3^k n):
-                          its distribution, how trajectories enter 4, and searches for large P
+├── products.py        -- route E: c as a double-base chain, and P(n) = 1 + c/(3^k n) = 2^(m+2)/(3^k n):
+│                         its distribution, how trajectories enter 4, and searches for large P
+└── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
 ```
 
 ## Requirements
@@ -138,3 +139,26 @@ X0 = 3780.385 * 2^60.
 `products.py --max 10000000 --depth 60 --beam 50000 --beam-depth 1000`: peeling recovers all
 2,796,191 words; max P = 1.253142 (n = 993 * 2^j) for n <= 10^7, 1.248859 over every n with at most
 60 steps, and the beam's best leaf is again 993. 93.79% of n <= 10^7 enter 4 through 5.
+
+## Lean
+
+`lean/` is a Lake project (`Collatz`, Lean and Mathlib v4.36.0) with machine-checked proofs, no
+`sorry`, using only the standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
+
+| File | Theorem | Notes section |
+|---|---|---|
+| `Collatz/Basic.lean` | `runQ_formula`: a word applied to x is (3^k x + c)/2^m; `formula_wordOf`: 2^m · col^[L] x = 3^k x + c for the real word | 1 |
+| `Collatz/Realize.lean` | `A3`: no OO, not ending in O, 3^k ∣ 2^(m+2) - c ⇒ n = (2^(m+2) - c)/3^k is positive, has that word, and first reaches 4 at the end (A3 + C1) | 2.2, 2.4 |
+| | `real_word`: conversely, n ∉ {1, 2} first reaching 4 after L steps has a word with no OO, ending in E, with 3^k n + c = 2^(m+2) | 2.2 |
+| | `cycle_realize`: the same for cycles, n = c/(2^m - 3^k) (Böhm–Sontacchi) | 2.5 |
+| `Collatz/ThreeAdic.lean` | `three_pow_dvd_four_pow_sub_one`: 3^k ∣ 4^t - 1 ⇔ 3^(k-1) ∣ t | 2.4 |
+| | `C4_window`: exactly one allowed last position in every 3^(k-1) consecutive ones works | 2.4 |
+| | `C4_count`: the count over A consecutive positions is ⌊A/3^(k-1)⌋ or one more; `A4_target` supplies its hypothesis | 2.2, 2.4 |
+
+Build (the Mathlib packages under `lean/.lake/packages` are hard links to another local checkout and
+are not in the repository; on a fresh clone `lake exe cache get` fetches them):
+
+```sh
+cd lean
+lake build
+```

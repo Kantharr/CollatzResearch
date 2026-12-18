@@ -26,3 +26,6 @@ build.log
 
 # The paper PDF (and any other PDF) never goes into this repository
 *.pdf
+
+# Lean build output and the hard-linked Mathlib packages
+lean/.lake/
