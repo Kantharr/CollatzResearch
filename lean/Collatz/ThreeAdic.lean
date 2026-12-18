@@ -17,8 +17,7 @@ holds automatically (A4), and `4` has order `3^(k-1)` modulo `3^k`:
   one more.
 * `A4_target`: the hypothesis `3 ∣ T - 2^e` of the above holds for every prefix (theorem A4).
 
-Summed over prefixes this gives `|N(k, m) - W(k, m) / 3^(k-1)| < C(m-2, k-1)` (the summation itself
-is not formalized here).
+Summed over prefixes this gives `|N(k, m) - W(k, m) / 3^(k-1)| < C(m-2, k-1)`: see `C4Sum.lean`.
 -/
 
 namespace Collatz
