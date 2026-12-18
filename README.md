@@ -15,7 +15,8 @@ its `data/`.
 ├── patterns.py        -- states candidate patterns (P1-P8) and checks them on every n in a range
 ├── kmtable.py         -- route A: words grouped by (k, m); bounds on c and n, the word <-> n
 │                         correspondence, and a backward enumeration of all words with m <= M
-└── backtree.py        -- route B: the tree of numbers leading into 4, level by level (L steps)
+├── backtree.py        -- route B: the tree of numbers leading into 4, level by level (L steps)
+└── cmod3.py           -- route C: the condition 3^k | 2^(m+2) - c, read backwards from 4
 ```
 
 ## Requirements
@@ -71,6 +72,18 @@ mod 3. Compares the growth with lambda = (1 + sqrt(7/3))/2 (the unshortened form
 and cross-checks the levels against a forward scan and the exact N(k, m) against `kmtable.py`'s
 complete pairs. Depth 60 takes about 10 s (1.3 million n on the last level).
 
+### cmod3.py
+
+```sh
+py -3 ../collatz-tools/cmod3.py --max-m 24 --tree-depth 56 --out data/cmod3
+```
+
+Checks, over every admissible word with m <= MAX_M (including those with n <= 0), that the
+congruence holds exactly when the backward walk from 4 stays integral (so it forces n > 0). Checks,
+prefix by prefix, that exactly one allowed last position in every 3^(k-1) meets it, and the
+resulting bound |N(k, m) - W(k, m)/3^(k-1)| < C(m-2, k-1) on the exact counts from the tree. Also
+measures the residues of odd tree nodes and of c mod 9, 27, 81. About 45 s.
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
@@ -82,3 +95,8 @@ words with m <= 24, 0 congruent-but-not-real, counts agree on all 145 comparable
 `backtree.py --depth 60 --forward-max 10000000`: 61/61 levels agree with the forward scan, 323/323
 complete (k, m) pairs agree with route A; growth over the last 10 levels 1.263777 (model 1.263763);
 N_60 = 1,315,036; 6,300,340 n reach 4 in at most 60 steps.
+
+
+`cmod3.py --max-m 24 --tree-depth 56`: 11,100,774 words, 4,733 congruent, all with integral walks
+and n > 0 (C1 `HOLDS`); 2,079,527 prefixes, each floor/ceil of A/3^(k-1) (C4 `HOLDS`); the bound
+holds on all 756 pairs with k + m <= 56.
