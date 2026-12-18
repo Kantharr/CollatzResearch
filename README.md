@@ -12,7 +12,9 @@ its `data/`.
 .
 ├── parity_formula.py  -- parity word of n until it reaches 4, nested 3x+1 / x/2 formula,
 │                         its expansion (3^k x + c)/2^m, the check f(n) = 4 and the inverse
-└── patterns.py        -- states candidate patterns (P1-P8) and checks them on every n in a range
+├── patterns.py        -- states candidate patterns (P1-P8) and checks them on every n in a range
+└── kmtable.py         -- route A: words grouped by (k, m); bounds on c and n, the word <-> n
+                          correspondence, and a backward enumeration of all words with m <= M
 ```
 
 ## Requirements
@@ -43,6 +45,23 @@ Prints each pattern as `[HOLDS]` / `[FAILS]` with the number of cases checked an
 counterexamples, then descriptive statistics. Exit code 1 if any pattern fails. 10^6 takes about a
 minute.
 
+### kmtable.py
+
+```sh
+py -3 ../collatz-tools/kmtable.py --max 10000000 --backward-m 24 --out data/kmtable
+```
+
+Scans n = 1..MAX storing only (k, m) per n (c = 2^(m+2) - 3^k n), checks the bounds
+3^k - 2^k <= c <= 2^(m-1-k)(3^k - 2^k) and the observation c < 3^k n, and tabulates every (k, m)
+pair (count, n and c ranges, whether the pair is complete below MAX). It then enumerates every
+admissible word with m <= M, keeps those with 3^k | 2^(m+2) - c and n > 0, confirms each is the
+real word of its n, and compares the counts with the scan. Writes `kmtable_1_MAX.txt` and `.csv`.
+Exit code 1 if a proved bound fails. 10^7 with M = 24 takes about 40 s.
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
+
+`kmtable.py --max 10000000 --backward-m 24`: every check `HOLDS`; 2,071 (k, m) pairs, 1,998
+complete; largest 1 + c/(3^k n) = 1.253142 at n = 993; 4,733 real words among 9,216,835 admissible
+words with m <= 24, 0 congruent-but-not-real, counts agree on all 145 comparable pairs.
