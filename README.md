@@ -13,8 +13,9 @@ its `data/`.
 ├── parity_formula.py  -- parity word of n until it reaches 4, nested 3x+1 / x/2 formula,
 │                         its expansion (3^k x + c)/2^m, the check f(n) = 4 and the inverse
 ├── patterns.py        -- states candidate patterns (P1-P8) and checks them on every n in a range
-└── kmtable.py         -- route A: words grouped by (k, m); bounds on c and n, the word <-> n
-                          correspondence, and a backward enumeration of all words with m <= M
+├── kmtable.py         -- route A: words grouped by (k, m); bounds on c and n, the word <-> n
+│                         correspondence, and a backward enumeration of all words with m <= M
+└── backtree.py        -- route B: the tree of numbers leading into 4, level by level (L steps)
 ```
 
 ## Requirements
@@ -58,6 +59,18 @@ admissible word with m <= M, keeps those with 3^k | 2^(m+2) - c and n > 0, confi
 real word of its n, and compares the counts with the scan. Writes `kmtable_1_MAX.txt` and `.csv`.
 Exit code 1 if a proved bound fails. 10^7 with M = 24 takes about 40 s.
 
+### backtree.py
+
+```sh
+py -3 ../collatz-tools/backtree.py --depth 60 --forward-max 10000000 --kmtable data/kmtable/kmtable_1_10000000.csv --out data/backtree
+```
+
+Builds level L = {n reaching 4 in exactly L steps} from level L-1 (predecessors 2y, and (y-1)/3
+when y = 4 mod 6), keeping one level in memory. Per level: count, split by k, smallest n, residues
+mod 3. Compares the growth with lambda = (1 + sqrt(7/3))/2 (the unshortened form of the 4/3 rate),
+and cross-checks the levels against a forward scan and the exact N(k, m) against `kmtable.py`'s
+complete pairs. Depth 60 takes about 10 s (1.3 million n on the last level).
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
@@ -65,3 +78,7 @@ Exit code 1 if a proved bound fails. 10^7 with M = 24 takes about 40 s.
 `kmtable.py --max 10000000 --backward-m 24`: every check `HOLDS`; 2,071 (k, m) pairs, 1,998
 complete; largest 1 + c/(3^k n) = 1.253142 at n = 993; 4,733 real words among 9,216,835 admissible
 words with m <= 24, 0 congruent-but-not-real, counts agree on all 145 comparable pairs.
+
+`backtree.py --depth 60 --forward-max 10000000`: 61/61 levels agree with the forward scan, 323/323
+complete (k, m) pairs agree with route A; growth over the last 10 levels 1.263777 (model 1.263763);
+N_60 = 1,315,036; 6,300,340 n reach 4 in at most 60 steps.
