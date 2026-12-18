@@ -17,8 +17,10 @@ its `data/`.
 │                         correspondence, and a backward enumeration of all words with m <= M
 ├── backtree.py        -- route B: the tree of numbers leading into 4, level by level (L steps)
 ├── cmod3.py           -- route C: the condition 3^k | 2^(m+2) - c, read backwards from 4
-└── cycles.py          -- route D: the cycle equation n (2^m - 3^k) = c; short-cycle search and the
-                          continued-fraction lower bound on cycle length
+├── cycles.py          -- route D: the cycle equation n (2^m - 3^k) = c; short-cycle search and the
+│                         continued-fraction lower bound on cycle length
+└── products.py        -- route E: c as a double-base chain, and P(n) = 1 + c/(3^k n) = 2^(m+2)/(3^k n):
+                          its distribution, how trajectories enter 4, and searches for large P
 ```
 
 ## Requirements
@@ -98,6 +100,17 @@ computes, for several verification limits X0, the fraction with the smallest den
 (log2 3, log2(3 + 1/X0)): the least k and m a nontrivial cycle could have (Eliahou's method), and the
 X0 at which each bound starts. Needs `mpmath`. Length 40 takes about 2 minutes (34: 6 s).
 
+### products.py
+
+```sh
+py -3 ../collatz-tools/products.py --max 10000000 --depth 60 --beam 50000 --beam-depth 1000 --words-m 22 --out data/products
+```
+
+Checks that c's e-sequence is recovered from (c, k) by 2-adic peeling, and that v_2(c) = v_2(n) and
+c = 2^(m+2) mod 3^k. Then it measures P(n) for n <= MAX (quantiles, largest values, and the share of n
+by the last odd value before 4). It computes P exactly at every tree node to DEPTH, and runs a beam
+search for large P to BEAM_DEPTH steps. Exit code 1 if any P >= 2 turns up. About 90 s.
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
@@ -120,3 +133,8 @@ holds on all 756 pairs with k + m <= 56.
 through -5, the 18-cycle through -17). X0 = 2^40 gives m >= 17,087,915 (Eliahou 1993). X0 = 2^71 gives
 k >= 72,057,431,991 and length >= 186,265,759,595. The next bound (length 355,504,839,929) starts at
 X0 = 3780.385 * 2^60.
+
+
+`products.py --max 10000000 --depth 60 --beam 50000 --beam-depth 1000`: peeling recovers all
+2,796,191 words; max P = 1.253142 (n = 993 * 2^j) for n <= 10^7, 1.248859 over every n with at most
+60 steps, and the beam's best leaf is again 993. 93.79% of n <= 10^7 enter 4 through 5.
