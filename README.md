@@ -24,6 +24,7 @@ its `data/`.
 ├── c5.py              -- C5: why the C4 error is negative (dead walk values near the top of the word)
 ├── c5proof.py         -- C5 proved: the model is the top face of a periodic simplex sum; finite checks
 ├── cyclebound.py      -- Hercher's Theorem 27: constant 3/4 -> 0.7230 (certificate), limit 1/(2 ln 2)
+├── b2fixedk.py        -- B2 for fixed k: residues mod 3^j of N(k, m) checked against the Lean bound
 ├── entryshares.py     -- entry shares 93.8 / 3.8 / 2.4%: observed, and a 3-adic hit-probability model
 ├── cmax.py            -- A': the largest c for each k, and O1 / O1' for every n with a bounded number of odd steps
 └── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
@@ -155,6 +156,16 @@ halving, never below 0), checked cell by cell with every rounding in the cycle's
 walk shows 1/(2 ln 2) = 0.72135 is the limit of arguments from the values alone (notes section 2.11).
 Needs mpmath (via cycles.py). About 20 s.
 
+### b2fixedk.py
+
+```sh
+py -3 ../collatz-tools/b2fixedk.py --depth 52 --out data/backtree
+```
+
+Builds the backward tree to the given depth and checks the bound of `B2_real` (Lean `B2k.lean`) for
+every pair (k, m) with k + m <= depth and every residue mod 3, 9, 27. Exit code 1 on a violation.
+Notes section 2.13. About 1 s.
+
 ### entryshares.py
 
 ```sh
@@ -219,8 +230,12 @@ signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m 
 `cyclebound.py`: X0 >= 3780.385, 2835.2888, 2733.2184, 2726.9714 * 2^60 for c = 1, 3/4, 0.7230,
 1/(2 ln 2); certificate for c = 0.7230 at D = 1e-5 VALID after 142 sweeps; rotation average 0.721348.
 
+`b2fixedk.py --depth 52`: 650 pairs, 0 violations, max ratio 0.988 at (k, m, j, rho) = (2, 3, 3, 3);
+level-52 deviations 0.0008 / 0.0076 / 0.0119 mod 3 / 9 / 27.
+
 `entryshares.py --max 100000000`: observed 5: 93.7738, 85: 2.3724, 341: 3.7937%; eigenvalue
-1.0000000000, 7 * (mod 9 means) = 0, 8, 16, 0, 11, 4, 0, 2, 22; predicted 93.5770, 2.4942, 3.8618%.
+1.0000000000, exact mod 9 means 0, 8/7, 16/7, 0, 11/7, 4/7, 0, 2/7, 22/7 (power iteration within
+9e-16); predicted 93.5770, 2.4942, 3.8618%.
 
 `cmax.py --max 10000000`: M_B = P(993) = 1.2531421444; O1 for every n with k <= 14,028,448, O1' for
 every n with k <= 3,655; M_k exact for every k <= 50 (k = 3: n* = 17, c <= 53 * 2^(m-7)).
@@ -252,6 +267,7 @@ every k <= 59.
 | `Collatz/Scale.lean` | `scale`: for n ≥ B > 4 the first value v < B has B ≤ 2v, v is on level L - T and P(n) ≤ (1 + 1/(3B))^k₁ P(v), with 3 ∤ v if k₁ ≥ 1; `O1_of_scan`: if P ≤ M below B and P ≤ M' on [B/2, B) off multiples of 3, then M < 2 and M'(1 + 1/(3B))^K < 2 give O1 for every n with at most K odd steps (the scan itself is `cmax.py`); `P_le_scan_class`, `Mk_exact`, `P_le_of_scan_class`: the per-class form with bounds M_k, M'_j indexed by the number of odd steps, giving the exact M_k and O1′ for bounded k | 2.9 |
 | `Collatz/C6.lean` | `C6`: a value with an odd step before it is not a multiple of 3, so the backward-walk values u_1, ..., u_(k-1) are units mod 3; `C6_entry`: for k ≥ 2 the entry (4^j - 1)/3 has 3 ∤ j; `C6_level2`: for k ≥ 3 the odd value y before it, 3y + 1 = 2^h x, has 3 ∤ y, so 2^h x ≢ 1 (mod 9); `prev_odd`: the step from one odd value to the previous one | 2.8 |
 | `Collatz/Terras.lean` | `terras`, `tvec_surj`: for T(x) = x/2 or (3x + 1)/2 the first m parity bits determine x mod 2^m, and every pattern occurs (Terras 1976); `P8`, `P8_exists`: the same for col, with the word up to its m-th E | 2, 3 |
+| `Collatz/B2k.lean` | `B2_real`: for fixed k, \|#{n ≥ 3 first reaching 4 after k odd and m even steps, n ≡ ρ (mod 3^j)} - W(k, m)/3^(k+j-1)\| < C(m-2, k-1) (C4's proof at modulus 3^(k+j), via `dvd_shift_iff`); B2 for fixed k | 2.13 |
 
 Build (the Mathlib packages under `lean/.lake/packages` are hard links to another local checkout and
 are not in the repository; on a fresh clone `lake exe cache get` fetches them):

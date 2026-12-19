@@ -10,3 +10,4 @@ import Collatz.Cycles
 import Collatz.Scale
 import Collatz.C6
 import Collatz.Terras
+import Collatz.B2k

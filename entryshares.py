@@ -12,10 +12,14 @@ c with 3 not dividing c, take that probability to be kappa F(c)/c, where F is a 
 residues. A trajectory passes c's parent y exactly when it passes one of y's odd children
 c_i = (2^i y - 1)/3 (the i with 2^i y = 1 mod 3), and c_i is about 2^i y/3, so F must satisfy
     F(y) = sum_i 3 2^(-i) F(c_i).
-F is computed mod 3^r by power iteration, with the lifts of c_i averaged. The eigenvalue comes out
-1 (the balance is consistent), and the marginals are exact: F = 0 : 1 : 2 on residues 0, 1, 2 mod 3
-(a value = 2 mod 3 has a first child (2y - 1)/3 instead of (4y - 1)/3, so it is passed twice as
-often), and mod 9 F = (0, 8, 16, 0, 11, 4, 0, 2, 22)/7.
+F is computed mod 3^r by power iteration, with the lifts of c_i averaged; the eigenvalue comes out 1.
+EXACT MARGINALS (notes 2.13). As y runs through the lifts of a class mod 3^(j+1), c_i runs evenly
+through the lifts of its class mod 3^j, so the means m_j of F over the classes mod 3^j satisfy
+    m_(j+1)(y) = sum_i 3 2^(-i) m_j(c_i mod 3^j),   m_0 = 1,
+a sum over i in residue classes mod 2 3^j (geometric series in 2^(-2 3^j)). So F is unique, its
+marginals are rational and consistent (the mean over the lifts is m_j), and the eigenvalue is
+exactly 1. Mod 3: 0 : 1 : 2 (a value = 2 mod 3 has the first child (2y - 1)/3 instead of (4y - 1)/3,
+so it is passed twice as often); mod 9: (0, 8, 16, 0, 11, 4, 0, 2, 22)/7.
 The share of an entry is then the sum of F(c)/c over its "boundary" ancestors, the first ancestors
 >= S on each backward path (they are disjoint events), with the tree below S followed exactly.
 
@@ -28,6 +32,7 @@ import os
 import sys
 import time
 from array import array
+from fractions import Fraction
 
 
 def entry_index(x: int) -> int:
@@ -86,6 +91,26 @@ def eigen_F(r: int, I: int = 60) -> tuple[list[float], float]:
     return F, s
 
 
+def exact_marginals(J: int) -> list[list[Fraction]]:
+    """The means of F over the classes mod 3^j, j = 0..J, as exact fractions."""
+    margs = [[Fraction(1)]]
+    for j in range(J):
+        m, M, M1, per = margs[-1], 3 ** j, 3 ** (j + 1), 2 * 3 ** j
+        nxt = []
+        for k in range(M1):
+            tot = Fraction(0)
+            if k % 3:
+                for i in range(1, per + 1):
+                    v = pow(2, i, 3 * M1) * k % (3 * M1)
+                    if v % 3 == 1:
+                        tot += Fraction(3, 2 ** i) * m[((v - 1) // 3) % M]
+                tot /= 1 - Fraction(1, 2 ** per)
+            nxt.append(tot)
+        assert all(sum(nxt[k + M * t] for t in range(3)) == 3 * m[k] for k in range(M)), "inconsistent"
+        margs.append(nxt)
+    return margs
+
+
 def boundary_weight(y: int, F: list[float], S: int, I: int = 60) -> float:
     M = len(F)
     total = 0.0
@@ -141,6 +166,12 @@ def main(argv: list[str]) -> int:
     out(f"Model: F mod 3^{a.r}, eigenvalue {s:.10f}")
     out("  mean of F on residues mod 3: " + ", ".join(f"{v:.6f}" for v in m3))
     out("  7 * mean of F on residues mod 9: " + ", ".join(f"{v:.6f}" for v in m9))
+    ex = exact_marginals(4)
+    out("  exact marginals (consistent at every level): mod 3: " + ", ".join(map(str, ex[1]))
+        + "; mod 9: " + ", ".join(map(str, ex[2])))
+    dev = max(abs(sum(F[y] for y in range(M) if y % 3 ** j == k) / (M // 3 ** j) - float(ex[j][k]))
+              for j in range(1, min(4, a.r) + 1) for k in range(3 ** j))
+    out(f"  power iteration vs exact, mod 3..81: max difference {dev:.1e}")
     d = {j: boundary_weight((4 ** j - 1) // 3, F, a.S) for j in ents}
     tot = sum(d.values())
     out(f"Predicted shares (tree exact below S = {a.S}) vs observed at N = {a.max:.0e}:")
