@@ -21,6 +21,7 @@ its `data/`.
 │                         continued-fraction lower bound on cycle length
 ├── products.py        -- route E: c as a double-base chain, and P(n) = 1 + c/(3^k n) = 2^(m+2)/(3^k n):
 │                         its distribution, how trajectories enter 4, and searches for large P
+├── c5.py              -- C5: why the C4 error is negative (dead walk values near the top of the word)
 └── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
 ```
 
@@ -112,6 +113,18 @@ c = 2^(m+2) mod 3^k. Then it measures P(n) for n <= MAX (quantiles, largest valu
 by the last odd value before 4). It computes P exactly at every tree node to DEPTH, and runs a beam
 search for large P to BEAM_DEPTH steps. Exit code 1 if any P >= 2 turns up. About 90 s.
 
+### c5.py
+
+```sh
+py -3 ../collatz-tools/c5.py --k 2 3 4 5 6 7 8 --m 20 50 100 200 400 800 --backtree data/backtree/backtree_depth60.csv --out data/c5
+```
+
+Computes the exact C4 error N(k, m) - W(k, m)/3^(k-1) by a DP over prefix residues mod 3^(k-1), with
+no enumeration, so large m is cheap. It prints the mod-9 model (the good last position never puts a
+backward-walk value on a multiple of 3) and its constant S, and compares the exact error with the
+prediction S * C(m-3, k-2)/3^(k-1). With `--backtree` it also counts the signs of the error on every
+pair with k + m <= 56. About 4 s.
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
@@ -139,6 +152,10 @@ X0 = 3780.385 * 2^60.
 `products.py --max 10000000 --depth 60 --beam 50000 --beam-depth 1000`: peeling recovers all
 2,796,191 words; max P = 1.253142 (n = 993 * 2^j) for n <= 10^7, 1.248859 over every n with at most
 60 steps, and the beam's best leaf is again 993. 93.79% of n <= 10^7 enter 4 through 5.
+
+`c5.py --k 2 .. 8 --m .. 800 --backtree ...`: k = 5, m = 50 gives N = 12,279 (matches the tree); S = 5/6
+for k = 2 and -2/3 for k >= 3; exact / prediction at m = 800 between 0.994 and 0.996 for k = 6, 7, 8;
+signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m <= 14), 79 zero.
 
 ## Lean
 
