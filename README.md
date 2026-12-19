@@ -200,6 +200,8 @@ every k <= 59.
 | | `entry`, `entry_of_real`: the last odd value is (4^j - 1)/3, j ≥ 2, and ≡ j (mod 3); `dead_entry`: for 3 ∣ j at most log2 N + 1 of the n ≤ N enter through it (E3) | 2.6 |
 | `Collatz/Cycles.lean` | `D2`: if every n ≤ X0 reaches 1, a nontrivial positive cycle has 3^k < 2^m < (3 + 1/X0)^k (Eliahou's inequality; the continued-fraction search that turns it into numbers is not formalized) | 2.5 |
 | `Collatz/Scale.lean` | `scale`: for n ≥ B > 4 the first value v < B has B ≤ 2v, v is on level L - T and P(n) ≤ (1 + 1/(3B))^k₁ P(v), with 3 ∤ v if k₁ ≥ 1; `O1_of_scan`: if P ≤ M below B and P ≤ M' on [B/2, B) off multiples of 3, then M < 2 and M'(1 + 1/(3B))^K < 2 give O1 for every n with at most K odd steps (the scan itself is `cmax.py`) | 2.9 |
+| `Collatz/C6.lean` | `C6`: a value with an odd step before it is not a multiple of 3, so the backward-walk values u_1, ..., u_(k-1) are units mod 3; `C6_entry`: for k ≥ 2 the entry (4^j - 1)/3 has 3 ∤ j; `C6_level2`: for k ≥ 3 the odd value y before it, 3y + 1 = 2^h x, has 3 ∤ y, so 2^h x ≢ 1 (mod 9); `prev_odd`: the step from one odd value to the previous one | 2.8 |
+| `Collatz/Terras.lean` | `terras`, `tvec_surj`: for T(x) = x/2 or (3x + 1)/2 the first m parity bits determine x mod 2^m, and every pattern occurs (Terras 1976); `P8`, `P8_exists`: the same for col, with the word up to its m-th E | 2, 3 |
 
 Build (the Mathlib packages under `lean/.lake/packages` are hard links to another local checkout and
 are not in the repository; on a fresh clone `lake exe cache get` fetches them):
