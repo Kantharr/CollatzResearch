@@ -23,6 +23,8 @@ its `data/`.
 │                         its distribution, how trajectories enter 4, and searches for large P
 ├── c5.py              -- C5: why the C4 error is negative (dead walk values near the top of the word)
 ├── c5proof.py         -- C5 proved: the model is the top face of a periodic simplex sum; finite checks
+├── cyclebound.py      -- Hercher's Theorem 27: constant 3/4 -> 0.7230 (certificate), limit 1/(2 ln 2)
+├── entryshares.py     -- entry shares 93.8 / 3.8 / 2.4%: observed, and a 3-adic hit-probability model
 ├── cmax.py            -- A': the largest c for each k, and O1 / O1' for every n with a bounded number of odd steps
 └── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
 ```
@@ -140,6 +142,30 @@ The script verifies the simplex identity against c5.py's DP, does the finite che
 reduces to (the k = 3 and k = 4 tori, plus k = 5 as a cross-check), and compares the exact error with
 the top-face sum. Exit code 1 if a check fails. About 6 s.
 
+### cyclebound.py
+
+```sh
+py -3 ../collatz-tools/cyclebound.py --out data/cycles
+```
+
+Hercher's Theorem 27 bounds sum T(n_i) (sum of 1/x over the odd members of a cycle) by c K/X0 with
+c = 3/4. The script reproduces his X0 thresholds (3781 and 2836 * 2^60) and proves c = 0.7230 by a
+potential-function certificate on a walk in log scale (up ln(3/2) per odd value, down ln 2 per extra
+halving, never below 0), checked cell by cell with every rounding in the cycle's favour. The rotation
+walk shows 1/(2 ln 2) = 0.72135 is the limit of arguments from the values alone (notes section 2.11).
+Needs mpmath (via cycles.py). About 20 s.
+
+### entryshares.py
+
+```sh
+py -3 ../collatz-tools/entryshares.py --max 100000000 --out data/entries
+```
+
+Counts each trajectory's entry point (5, 85, 341, ...) for n < 10^k, then predicts the shares: a
+large c is passed with probability about F(c)/c, where F is the 3-adic density with
+F(y) = sum_i 3 2^(-i) F((2^i y - 1)/3) (computed mod 3^r), summed over each entry's first ancestors
+above S. Notes section 2.12. About 1 min at 10^8 (10 s at the default 10^7).
+
 ### cmax.py
 
 ```sh
@@ -189,6 +215,12 @@ signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m 
 `c5proof.py --k 3 .. 8 --m .. 800`: all checks PASS; G1 = 0 0 -1 -1 5/2 -2 3/2 3/2 1/2 -4 -1/2 -1/2 3
 -3/2 2 -5/2 1 1 (a = 1..18), mean of its running sums -2/3; (E - top) P / m^(k-3) at m = 800: 0, 0.78,
 0.378, 0.126, 0.0315, 0.0063 for k = 3..8.
+
+`cyclebound.py`: X0 >= 3780.385, 2835.2888, 2733.2184, 2726.9714 * 2^60 for c = 1, 3/4, 0.7230,
+1/(2 ln 2); certificate for c = 0.7230 at D = 1e-5 VALID after 142 sweeps; rotation average 0.721348.
+
+`entryshares.py --max 100000000`: observed 5: 93.7738, 85: 2.3724, 341: 3.7937%; eigenvalue
+1.0000000000, 7 * (mod 9 means) = 0, 8, 16, 0, 11, 4, 0, 2, 22; predicted 93.5770, 2.4942, 3.8618%.
 
 `cmax.py --max 10000000`: M_B = P(993) = 1.2531421444; O1 for every n with k <= 14,028,448, O1' for
 every n with k <= 3,655; M_k exact for every k <= 50 (k = 3: n* = 17, c <= 53 * 2^(m-7)).
