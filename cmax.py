@@ -1,0 +1,234 @@
+"""
+A': the largest c for given (k, m), and O1 for every n with a bounded number of odd steps.
+
+For a real word, 3^k n + c = 2^(m+2), so
+    c / 2^(m+2) = 1 - 1/P(n),     P(n) = 2^(m+2) / (3^k n) = prod over odd values x of (1 + 1/(3x))
+(E1). The largest c for a given (k, m) comes from the smallest n with that pair, i.e. the largest P.
+Doubling n keeps k and P and adds 1 to m, so for fixed k, as m grows,
+    max c / 2^(m+2)  ->  1 - 1/M_k,     M_k = sup { P(n) : n has k odd steps }.
+A1's bound c <= 2^(m-1-k)(3^k - 2^k) is the ratio ((3/2)^k - 1)/8, which passes 1 at k = 6.
+The sharp bound c < 2^(m+1) for all real words is exactly O1 (P < 2).
+
+SCALE LEMMA. Let B > 4 and n >= B. The first value v < B of n's trajectory is v = w/2 with w >= B,
+so v is in [B/2, B), and every odd value before v is >= B. Since P multiplies along the trajectory,
+    P(n) <= P(v) (1 + 1/(3B))^(k(n) - k(v)).
+If k(n) > k(v), the step into v's doubling chain is an odd step 3x + 1 = 2^a v, so 3 does not divide
+v (a multiple of 3 is reached only by doubling; E1). So with M_B = max { P(u) : 3 <= u < B } and
+M'_j = max { P(v) : B/2 <= v < B, 3 does not divide v, k(v) = j }:
+    every n with k odd steps has P(n) <= U_k = max(M_k(B), max_(j < k) M'_j (1 + 1/(3B))^(k - j)),
+    where M_k(B) = max { P(n) : n < B, k(n) = k } is attained. In particular P(n) < 2 (O1) for every
+    n with k(n) <= K_O1 = floor(ln(2/M_B) / ln(1 + 1/(3B))).
+
+This script scans n < B, finds M_k(B), M'_j, U_k and K_O1 (the maxima are confirmed exactly with
+integers), and lists the exact c_max(k, m) for small k against A1's bound.
+
+    py -3 cmax.py --max 10000000 --out ../CollatzResearch/data/cmax
+"""
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import sys
+import time
+from array import array
+from fractions import Fraction
+
+TARGET = 4
+LN2 = math.log(2.0)
+LN3 = math.log(3.0)
+
+
+def scan(N: int) -> tuple[array, array]:
+    """k[n], m[n] for 1 <= n < N (steps until the first 4). Same method as kmtable.py."""
+    K = array("H", [0]) * N
+    M = array("H", [0]) * N
+    for n in range(1, N):
+        if n == TARGET:
+            continue
+        x, kk, mm = n, 0, 0
+        while True:
+            if x & 1:
+                x = 3 * x + 1
+                kk += 1
+            else:
+                x >>= 1
+                mm += 1
+            if x == TARGET or x < n:
+                break
+        if x != TARGET:
+            kk += K[x]
+            mm += M[x]
+        K[n], M[n] = kk, mm
+    return K, M
+
+
+def P_exact(n: int, k: int, m: int) -> Fraction:
+    return Fraction(2 ** (m + 2), 3 ** k * n)
+
+
+def best_exact(cands: list[tuple[int, int, int]]) -> tuple[Fraction, int]:
+    """The exact maximum of P over candidate (n, k, m), and the smallest n attaining it."""
+    best = None
+    arg = None
+    for n, k, m in sorted(cands):
+        p = P_exact(n, k, m)
+        if best is None or p > best:
+            best, arg = p, n
+    return best, arg
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--max", type=int, default=10_000_000, help="B: scan 3 <= n < B")
+    ap.add_argument("--cmax-k", type=int, default=12, help="list exact c_max(k, m) for k <= this")
+    ap.add_argument("--out", default=None)
+    a = ap.parse_args(argv)
+    B = a.max
+    t0 = time.time()
+    lines: list[str] = []
+
+    def out(s: str = "") -> None:
+        print(s)
+        lines.append(s)
+
+    K, M = scan(B)
+    t_scan = time.time() - t0
+    EPS = 1e-9
+    # per k: best log P over n < B (candidates within EPS), and over [B/2, B)
+    best_all: dict[int, float] = {}
+    cand_all: dict[int, list] = {}
+    best_top: dict[int, float] = {}
+    cand_top: dict[int, list] = {}
+    nmin: dict[tuple[int, int], int] = {}
+    half = B // 2
+    for n in range(3, B):
+        k = K[n]
+        if k == 0:
+            continue  # powers of 2: P = 1
+        m = M[n]
+        if (k, m) not in nmin:
+            nmin[(k, m)] = n
+        lp = (m + 2) * LN2 - k * LN3 - math.log(n)
+        b = best_all.get(k)
+        if b is None or lp > b + EPS:
+            best_all[k] = lp
+            cand_all[k] = [(n, k, m)]
+        elif lp > b - EPS:
+            cand_all[k].append((n, k, m))
+            best_all[k] = max(b, lp)
+        if n >= half and n % 3 != 0:
+            b = best_top.get(k)
+            if b is None or lp > b + EPS:
+                best_top[k] = lp
+                cand_top[k] = [(n, k, m)]
+            elif lp > b - EPS:
+                cand_top[k].append((n, k, m))
+                best_top[k] = max(b, lp)
+    Mk = {k: best_exact(c) for k, c in cand_all.items()}
+    Mtop = {j: best_exact(c)[0] for j, c in cand_top.items()}
+    Mtop[0] = Fraction(1)  # entry at a power of 2 in [B/2, B): P = 1
+    MB, MB_k = max((v[0], k) for k, v in Mk.items())
+    MB_n = Mk[MB_k][1]
+
+    out(f"A' and O1 for bounded k: scan of 3 <= n < B = {B:,} ({t_scan:.0f} s)")
+    out()
+    out(f"M_B = max P(n), n < B: {float(MB):.10f} at n = {MB_n} (k = {MB_k}),"
+        f" exactly 2^{M[MB_n] + 2} / (3^{MB_k} * {MB_n})")
+    f = math.log1p(1 / (3 * B))
+    R = Fraction(3 * B + 1, 3 * B)
+    js = sorted(Mtop)
+    jmax = max(js, key=lambda j: Mtop[j])
+    out(f"M'_j: entry values v in [B/2, B), not multiples of 3; largest M'_j = {float(Mtop[jmax]):.10f}"
+        f" (j = {jmax}; 993 = 3 * 331 is excluded)")
+    out("scale lemma: every n with k odd steps has P(n) <= max(M_k(B), max_(j < k) M'_j (1 + 1/(3B))^(k - j)).")
+
+    def K_for(target: Fraction) -> tuple[int, int]:
+        """Largest K with M'_j (1 + 1/(3B))^(K - j) <= target for every j (float, then 1 step of margin)."""
+        best = None
+        for j in js:
+            Kj = j + math.floor(math.log(float(target) / float(Mtop[j])) / f)
+            if best is None or Kj < best[0]:
+                best = (Kj, j)
+        return best[0] - 1, best[1]
+
+    K1p, j1p = K_for(MB)
+    # exact confirmation of the binding constraint (the power is small enough for exact arithmetic)
+    if K1p - j1p <= 200000:
+        assert Mtop[j1p] * R ** (K1p - j1p) <= MB
+    out(f"  O1' (P(n) <= P({MB_n}) = {float(MB):.10f}) holds for every n with k(n) <= {K1p:,}"
+        f" (binding entry class j = {j1p}; checked exactly)")
+    K1, j1 = K_for(Fraction(2))
+    out(f"  O1 (P(n) < 2, i.e. c < 2^(m+1) for every real word) holds for every n with k(n) <= {K1:,}")
+    for target in (Fraction(13, 10), Fraction(3, 2)):
+        Kt, _ = K_for(target)
+        out(f"  P(n) <= {float(target)} for every n with k(n) <= {Kt:,}")
+    out()
+    # exact M_k for every k where the entry bound stays below M_k(B)
+    kmax_scan = max(Mk)
+    out("per k: M_k(B) = max P over n < B with k odd steps (attained at n*), and whether it is the")
+    out("exact maximum over ALL n with k odd steps (every entry bound M'_j (1 + 1/(3B))^(k-j), j < k,")
+    out("is below it). Limit ratios c_max/2^(m+2): A1 gives ((3/2)^k - 1)/8, the sharp value is 1 - 1/M_k.")
+    out(f"{'k':>4} {'n*':>10} {'m*':>5} {'M_k':>14} {'exact':>6} {'A1 ratio':>10} {'1 - 1/M_k':>11}")
+    pinned = []
+    for k in range(1, kmax_scan + 1):
+        if k not in Mk:
+            continue
+        L, nstar = Mk[k]
+        lnL = math.log(float(L))
+        ok = True
+        for j in js:
+            if j >= k:
+                break
+            lhs = math.log(float(Mtop[j])) + (k - j) * f
+            if lhs < lnL - 1e-12:
+                continue
+            if lhs > lnL + 1e-12 or Mtop[j] * R ** (k - j) >= L:
+                ok = False
+                break
+        if ok:
+            pinned.append(k)
+        if k <= 60 or k % 25 == 0:
+            a1 = ((1.5) ** k - 1) / 8
+            out(f"{k:>4} {nstar:>10} {M[nstar]:>5} {float(L):>14.10f} {'yes' if ok else 'no':>6} {a1:>10.4g}"
+                f" {1 - 1 / float(L):>11.6f}")
+    first_gap = next((k for k in range(1, kmax_scan + 1) if k not in pinned), None)
+    out(f"M_k is exact for every k < {first_gap} ({len(pinned)} of {kmax_scan} values of k in all)")
+    out()
+    # monotonicity of M_k(B)
+    rec = []
+    best = Fraction(0)
+    for k in range(1, kmax_scan + 1):
+        if k in Mk and Mk[k][0] > best:
+            best = Mk[k][0]
+            rec.append((k, Mk[k][1], float(best)))
+    out("records of M_k(B) as k grows (k, n*, M_k):")
+    out("  " + ", ".join(f"({k}, {n}, {p:.6f})" for k, n, p in rec))
+    out()
+    # exact c_max(k, m) for small k against A1
+    out(f"exact c_max(k, m) = 2^(m+2) - 3^k n_min(k, m) as a fraction of 2^(m+2), for k <= {a.cmax_k}")
+    out("(n_min from the scan; exact whenever some n < B has the pair):")
+    for k in range(1, a.cmax_k + 1):
+        ms = sorted(m for (kk, m) in nmin if kk == k)
+        if not ms:
+            continue
+        row = []
+        for m in ms[:6] + ms[-2:] if len(ms) > 8 else ms:
+            n0 = nmin[(k, m)]
+            c = 2 ** (m + 2) - 3 ** k * n0
+            row.append(f"m={m}: {c / 2 ** (m + 2):.4f}")
+        a1 = ((1.5) ** k - 1) / 8
+        out(f"  k={k:>2} (A1 {a1:.4f}, limit {1 - 1 / float(Mk[k][0]):.4f}): " + ", ".join(row))
+    out()
+    out(f"time {time.time() - t0:.0f} s")
+    if a.out:
+        os.makedirs(a.out, exist_ok=True)
+        path = os.path.join(a.out, f"cmax_{B}.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        print(f"wrote {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

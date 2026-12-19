@@ -22,6 +22,7 @@ its `data/`.
 ├── products.py        -- route E: c as a double-base chain, and P(n) = 1 + c/(3^k n) = 2^(m+2)/(3^k n):
 │                         its distribution, how trajectories enter 4, and searches for large P
 ├── c5.py              -- C5: why the C4 error is negative (dead walk values near the top of the word)
+├── cmax.py            -- A': the largest c for each k, and O1 / O1' for every n with a bounded number of odd steps
 └── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
 ```
 
@@ -125,6 +126,18 @@ backward-walk value on a multiple of 3) and its constant S, and compares the exa
 prediction S * C(m-3, k-2)/3^(k-1). With `--backtree` it also counts the signs of the error on every
 pair with k + m <= 56. About 4 s.
 
+### cmax.py
+
+```sh
+py -3 ../collatz-tools/cmax.py --max 10000000 --out data/cmax
+```
+
+Scans 3 <= n < B and uses the scale lemma: a trajectory from n >= B first drops below B at some v in
+[B/2, B), with every earlier odd value >= B, so P(n) <= P(v) (1 + 1/(3B))^(k(n) - k(v)). It reports the
+exact maximum M_k of P over all n with k odd steps wherever the bound pins it, the sharp bound
+c <= (1 - 1/M_k) 2^(m+2), and the number of odd steps up to which O1 (P < 2) and O1' (P <= P(993))
+hold for every n. The maxima are confirmed exactly in integers. 10^7 takes about 10 s.
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
@@ -156,6 +169,9 @@ X0 = 3780.385 * 2^60.
 `c5.py --k 2 .. 8 --m .. 800 --backtree ...`: k = 5, m = 50 gives N = 12,279 (matches the tree); S = 5/6
 for k = 2 and -2/3 for k >= 3; exact / prediction at m = 800 between 0.994 and 0.996 for k = 6, 7, 8;
 signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m <= 14), 79 zero.
+
+`cmax.py --max 10000000`: M_B = P(993) = 1.2531421444; O1 for every n with k <= 14,028,448, O1' for
+every n with k <= 3,655; M_k exact for every k <= 50 (k = 3: n* = 17, c <= 53 * 2^(m-7)).
 
 ## Lean
 
