@@ -7,3 +7,4 @@ import Collatz.Bounds
 import Collatz.Tree
 import Collatz.Products
 import Collatz.Cycles
+import Collatz.Scale

@@ -136,7 +136,9 @@ Scans 3 <= n < B and uses the scale lemma: a trajectory from n >= B first drops 
 [B/2, B), with every earlier odd value >= B, so P(n) <= P(v) (1 + 1/(3B))^(k(n) - k(v)). It reports the
 exact maximum M_k of P over all n with k odd steps wherever the bound pins it, the sharp bound
 c <= (1 - 1/M_k) 2^(m+2), and the number of odd steps up to which O1 (P < 2) and O1' (P <= P(993))
-hold for every n. The maxima are confirmed exactly in integers. 10^7 takes about 10 s.
+hold for every n. The maxima are confirmed exactly in integers. 10^7 takes about 10 s; 10^8 about
+100 s and 400 MB. The lemma itself, and the step from the scan's maxima to O1, are proved in
+`lean/Collatz/Scale.lean`.
 
 ## Expected output
 
@@ -172,6 +174,8 @@ signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m 
 
 `cmax.py --max 10000000`: M_B = P(993) = 1.2531421444; O1 for every n with k <= 14,028,448, O1' for
 every n with k <= 3,655; M_k exact for every k <= 50 (k = 3: n* = 17, c <= 53 * 2^(m-7)).
+`cmax.py --max 100000000`: the same M_B; O1 for k <= 140,283,957, O1' for k <= 36,036; M_k exact for
+every k <= 59.
 
 ## Lean
 
@@ -195,6 +199,7 @@ every n with k <= 3,655; M_k exact for every k <= 50 (k = 3: n* = 17, c <= 53 * 
 | | `cS_inj`, `v2_cS`, `v2_real`: for fixed k, c determines the e-sequence; v2(c) = v2(n) = e_0 (E2) | 2.6 |
 | | `entry`, `entry_of_real`: the last odd value is (4^j - 1)/3, j ≥ 2, and ≡ j (mod 3); `dead_entry`: for 3 ∣ j at most log2 N + 1 of the n ≤ N enter through it (E3) | 2.6 |
 | `Collatz/Cycles.lean` | `D2`: if every n ≤ X0 reaches 1, a nontrivial positive cycle has 3^k < 2^m < (3 + 1/X0)^k (Eliahou's inequality; the continued-fraction search that turns it into numbers is not formalized) | 2.5 |
+| `Collatz/Scale.lean` | `scale`: for n ≥ B > 4 the first value v < B has B ≤ 2v, v is on level L - T and P(n) ≤ (1 + 1/(3B))^k₁ P(v), with 3 ∤ v if k₁ ≥ 1; `O1_of_scan`: if P ≤ M below B and P ≤ M' on [B/2, B) off multiples of 3, then M < 2 and M'(1 + 1/(3B))^K < 2 give O1 for every n with at most K odd steps (the scan itself is `cmax.py`) | 2.9 |
 
 Build (the Mathlib packages under `lean/.lake/packages` are hard links to another local checkout and
 are not in the repository; on a fresh clone `lake exe cache get` fetches them):
