@@ -156,6 +156,12 @@ X0 = 3780.385 * 2^60.
 | | `C4_count`: the count over A consecutive positions is ⌊A/3^(k-1)⌋ or one more; `A4_target` supplies its hypothesis | 2.2, 2.4 |
 | `Collatz/C4Sum.lean` | `C4_sum`: summed over the C(m-2, k-1) prefixes, \|3^(k-1) N - W\| ≤ (3^(k-1) - 1) C(m-2, k-1), where W counts admissible e-sequences and N those with 3^k ∣ 2^(m+2) - c; `C4_sum_lt`: \|N - W/3^(k-1)\| < C(m-2, k-1) for m ≥ k + 1 | 2.4 |
 | `Collatz/Count.lean` | `cOf_eq_cS`: the two definitions of c agree; `Nc_eq_card_real`: N(k, m) is exactly the number of n ≥ 3 that first reach 4 after k + m steps, k of them odd (bijection via A3 and `real_word`); `C4_real`: the C4 bound for those numbers | 2.2, 2.4 |
+| `Collatz/Bounds.lean` | `A1`: 3^k - 2^k ≤ c ≤ 2^(m-1-k)(3^k - 2^k) and m ≥ k + 1; `A2`: 2^(m-1-k)(9·2^k - 3^k) ≤ 3^k n ≤ 2^(m+2) - 3^k + 2^k for real n; `cmax_not_good`: the upper bound on c is never reached by a real word when k ≥ 3 | 2.2 |
+| `Collatz/Tree.lean` | `level_succ`: level L+1 = doubles of level L plus odd predecessors (y - 1)/3 of its nodes ≡ 4 (mod 6), for L ≠ 2; `B1`: N_(L+1) = N_L + R2_(L-1) for L ≥ 4 | 2.3 |
+| `Collatz/Products.lean` | `Pq_eq_prod`, `P_level`: P(n) = 2^(m+2)/(3^k n) = 1 + c/(3^k n) = ∏ (1 + 1/(3x)) over the odd values; `E1_even`, `E1_odd`, `chain_of_dvd_three`: P is monotone up the tree and branches end at multiples of 3 (E1); `O1_iff`: P(n) < 2 ⇔ m + 2 is the bit length of 3^k n | 2.6 |
+| | `cS_inj`, `v2_cS`, `v2_real`: for fixed k, c determines the e-sequence; v2(c) = v2(n) = e_0 (E2) | 2.6 |
+| | `entry`, `entry_of_real`: the last odd value is (4^j - 1)/3, j ≥ 2, and ≡ j (mod 3); `dead_entry`: for 3 ∣ j at most log2 N + 1 of the n ≤ N enter through it (E3) | 2.6 |
+| `Collatz/Cycles.lean` | `D2`: if every n ≤ X0 reaches 1, a nontrivial positive cycle has 3^k < 2^m < (3 + 1/X0)^k (Eliahou's inequality; the continued-fraction search that turns it into numbers is not formalized) | 2.5 |
 
 Build (the Mathlib packages under `lean/.lake/packages` are hard links to another local checkout and
 are not in the repository; on a fresh clone `lake exe cache get` fetches them):
