@@ -22,8 +22,13 @@ So `M < 2` and `M' (1 + 1/(3B))^K < 2` give O1 for every `n` with at most `K` od
 `cmax.py` supplies `M` and `M'` (with `B = 10^8`: `M = P(993) ≈ 1.25314`, `M' ≈ 1.25299`, so
 `K = 140,283,957`); that scan is computation, not part of this file.
 
-Not formalized: the sharper per-class bound `max_(j < k) M'_j (1 + 1/(3B))^(k - j)` (which gives O1′
-and the exact `M_k` for `k ≤ 50`).
+**The per-class certificate** (`P_le_scan_class`, `Mk_exact`, `P_le_of_scan_class`). Index the bounds by
+the number of odd steps: `P(u) ≤ M k` for `u < B` with `k` odd steps, and `P(v) ≤ M' j` for `v` in
+`[B/2, B)`, `3 ∤ v`, with `j` odd steps. Then every `n` with `k` odd steps has `P(n) ≤ M k` or
+`P(n) ≤ M' j (1 + 1/(3B))^(k - j)` for some `j < k`. So if every class bound is at most `M k`, then
+`M k` is the exact maximum of `P` over all `n` with `k` odd steps (`Mk_exact`; with `B = 10^8` this
+holds for every `k ≤ 59`), and bounds `X` on both kinds for all `k ≤ K` give `P(n) ≤ X` for every `n`
+with at most `K` odd steps (`P_le_of_scan_class`; with `X = P(993)` this is O1′ for `k ≤ 36,036`).
 -/
 
 namespace Collatz
@@ -212,5 +217,64 @@ theorem O1_of_scan {B : ℤ} (hB : 4 < B) {M M' : ℚ}
       _ ≤ M' * (1 + 1 / (3 * (B : ℚ))) ^ K :=
           mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hR hk) hM'0.le
       _ < 2 := hK
+
+/-- **The per-class certificate.** With bounds `M k` on `P(u)` for `u < B` with `k` odd steps, and
+`M' j` on `P(v)` for entry values `v ∈ [B/2, B)`, `3 ∤ v`, with `j` odd steps, every `n` with `k` odd
+steps has `P(n) ≤ M k` or `P(n) ≤ M' j (1 + 1/(3B))^(k - j)` for some `j < k`. -/
+theorem P_le_scan_class {B : ℤ} (hB : 4 < B) {M M' : ℕ → ℚ}
+    (hM : ∀ L u, u ∈ level L → u < B → Pq u L ≤ M (kOf (wordOf u L)))
+    (hM' : ∀ L u, u ∈ level L → B ≤ 2 * u → u < B → ¬ 3 ∣ u → Pq u L ≤ M' (kOf (wordOf u L)))
+    {L : ℕ} {n : ℤ} (hn : n ∈ level L) :
+    Pq n L ≤ M (kOf (wordOf n L)) ∨ ∃ j < kOf (wordOf n L),
+      Pq n L ≤ M' j * (1 + 1 / (3 * (B : ℚ))) ^ (kOf (wordOf n L) - j) := by
+  by_cases hnB : n < B
+  · exact Or.inl (hM L n hn hnB)
+  obtain ⟨T, -, -, -, h2, hlt, hlev, hk, hP, h3⟩ := scale hB hn (by omega)
+  have hBq : (0 : ℚ) < B := by exact_mod_cast (show (0 : ℤ) < B by omega)
+  set R := 1 + 1 / (3 * (B : ℚ)) with hRdef
+  have hR : 0 ≤ R := by
+    have : 0 < 1 / (3 * (B : ℚ)) := by positivity
+    linarith
+  set v := col^[T] n
+  rcases Nat.eq_zero_or_pos (kOf (wordOf n T)) with hk0 | hk0
+  · left
+    rw [hk0, pow_zero, one_mul] at hP
+    have := hM _ _ hlev hlt
+    rw [hk, hk0, zero_add]
+    exact hP.trans this
+  · right
+    refine ⟨kOf (wordOf v (L - T)), by omega, ?_⟩
+    have hv := hM' _ _ hlev h2 hlt (h3 hk0)
+    rw [show kOf (wordOf n L) - kOf (wordOf v (L - T)) = kOf (wordOf n T) by omega]
+    calc Pq n L ≤ R ^ kOf (wordOf n T) * Pq v (L - T) := hP
+      _ ≤ R ^ kOf (wordOf n T) * M' (kOf (wordOf v (L - T))) :=
+          mul_le_mul_of_nonneg_left hv (pow_nonneg hR _)
+      _ = M' (kOf (wordOf v (L - T))) * R ^ kOf (wordOf n T) := mul_comm _ _
+
+/-- **The exact maximum `M_k`.** If every class bound `M' j (1 + 1/(3B))^(k - j)`, `j < k`, is at most
+`M k`, then `P(n) ≤ M k` for every `n` with `k` odd steps (so `M k`, if attained below `B`, is the
+maximum over all `n`). -/
+theorem Mk_exact {B : ℤ} (hB : 4 < B) {M M' : ℕ → ℚ}
+    (hM : ∀ L u, u ∈ level L → u < B → Pq u L ≤ M (kOf (wordOf u L)))
+    (hM' : ∀ L u, u ∈ level L → B ≤ 2 * u → u < B → ¬ 3 ∣ u → Pq u L ≤ M' (kOf (wordOf u L)))
+    {k : ℕ} (hdom : ∀ j < k, M' j * (1 + 1 / (3 * (B : ℚ))) ^ (k - j) ≤ M k)
+    {L : ℕ} {n : ℤ} (hn : n ∈ level L) (hk : kOf (wordOf n L) = k) : Pq n L ≤ M k := by
+  rcases P_le_scan_class hB hM hM' hn with h | ⟨j, hj, h⟩
+  · rwa [hk] at h
+  · rw [hk] at hj h
+    exact h.trans (hdom j hj)
+
+/-- **Bounded `k` from the per-class certificate.** If `M k ≤ X` and `M' j (1 + 1/(3B))^(k - j) ≤ X`
+for all `j < k ≤ K`, then `P(n) ≤ X` for every `n` with at most `K` odd steps (O1′ for `X = P(993)`,
+O1 for any `X < 2`). -/
+theorem P_le_of_scan_class {B : ℤ} (hB : 4 < B) {M M' : ℕ → ℚ}
+    (hM : ∀ L u, u ∈ level L → u < B → Pq u L ≤ M (kOf (wordOf u L)))
+    (hM' : ∀ L u, u ∈ level L → B ≤ 2 * u → u < B → ¬ 3 ∣ u → Pq u L ≤ M' (kOf (wordOf u L)))
+    {X : ℚ} {K : ℕ} (hX : ∀ k ≤ K, M k ≤ X)
+    (hX' : ∀ k ≤ K, ∀ j < k, M' j * (1 + 1 / (3 * (B : ℚ))) ^ (k - j) ≤ X)
+    {L : ℕ} {n : ℤ} (hn : n ∈ level L) (hk : kOf (wordOf n L) ≤ K) : Pq n L ≤ X := by
+  rcases P_le_scan_class hB hM hM' hn with h | ⟨j, hj, h⟩
+  · exact h.trans (hX _ hk)
+  · exact h.trans (hX' _ hk j hj)
 
 end Collatz

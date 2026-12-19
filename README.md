@@ -22,6 +22,7 @@ its `data/`.
 ├── products.py        -- route E: c as a double-base chain, and P(n) = 1 + c/(3^k n) = 2^(m+2)/(3^k n):
 │                         its distribution, how trajectories enter 4, and searches for large P
 ├── c5.py              -- C5: why the C4 error is negative (dead walk values near the top of the word)
+├── c5proof.py         -- C5 proved: the model is the top face of a periodic simplex sum; finite checks
 ├── cmax.py            -- A': the largest c for each k, and O1 / O1' for every n with a bounded number of odd steps
 └── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
 ```
@@ -126,6 +127,19 @@ backward-walk value on a multiple of 3) and its constant S, and compares the exa
 prediction S * C(m-3, k-2)/3^(k-1). With `--backtree` it also counts the signs of the error on every
 pair with k + m <= 56. About 4 s.
 
+### c5proof.py
+
+```sh
+py -3 ../collatz-tools/c5proof.py --k 3 4 5 6 7 8 --m 50 100 200 400 800 --out data/c5
+```
+
+Checks the proof that N(k, m) - W(k, m)/3^(k-1) = -(2/3) C(m-1, k-2)/3^(k-1) + O(m^(k-3)) for every
+k >= 3 (notes section 2.10). The error is a sum over the simplex of a periodic function F; only the
+faces of the simplex contribute at order m^(k-2), and only the top face has a non-constant marginal.
+The script verifies the simplex identity against c5.py's DP, does the finite checks the proof
+reduces to (the k = 3 and k = 4 tori, plus k = 5 as a cross-check), and compares the exact error with
+the top-face sum. Exit code 1 if a check fails. About 6 s.
+
 ### cmax.py
 
 ```sh
@@ -172,6 +186,10 @@ X0 = 3780.385 * 2^60.
 for k = 2 and -2/3 for k >= 3; exact / prediction at m = 800 between 0.994 and 0.996 for k = 6, 7, 8;
 signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m <= 14), 79 zero.
 
+`c5proof.py --k 3 .. 8 --m .. 800`: all checks PASS; G1 = 0 0 -1 -1 5/2 -2 3/2 3/2 1/2 -4 -1/2 -1/2 3
+-3/2 2 -5/2 1 1 (a = 1..18), mean of its running sums -2/3; (E - top) P / m^(k-3) at m = 800: 0, 0.78,
+0.378, 0.126, 0.0315, 0.0063 for k = 3..8.
+
 `cmax.py --max 10000000`: M_B = P(993) = 1.2531421444; O1 for every n with k <= 14,028,448, O1' for
 every n with k <= 3,655; M_k exact for every k <= 50 (k = 3: n* = 17, c <= 53 * 2^(m-7)).
 `cmax.py --max 100000000`: the same M_B; O1 for k <= 140,283,957, O1' for k <= 36,036; M_k exact for
@@ -199,7 +217,7 @@ every k <= 59.
 | | `cS_inj`, `v2_cS`, `v2_real`: for fixed k, c determines the e-sequence; v2(c) = v2(n) = e_0 (E2) | 2.6 |
 | | `entry`, `entry_of_real`: the last odd value is (4^j - 1)/3, j ≥ 2, and ≡ j (mod 3); `dead_entry`: for 3 ∣ j at most log2 N + 1 of the n ≤ N enter through it (E3) | 2.6 |
 | `Collatz/Cycles.lean` | `D2`: if every n ≤ X0 reaches 1, a nontrivial positive cycle has 3^k < 2^m < (3 + 1/X0)^k (Eliahou's inequality; the continued-fraction search that turns it into numbers is not formalized) | 2.5 |
-| `Collatz/Scale.lean` | `scale`: for n ≥ B > 4 the first value v < B has B ≤ 2v, v is on level L - T and P(n) ≤ (1 + 1/(3B))^k₁ P(v), with 3 ∤ v if k₁ ≥ 1; `O1_of_scan`: if P ≤ M below B and P ≤ M' on [B/2, B) off multiples of 3, then M < 2 and M'(1 + 1/(3B))^K < 2 give O1 for every n with at most K odd steps (the scan itself is `cmax.py`) | 2.9 |
+| `Collatz/Scale.lean` | `scale`: for n ≥ B > 4 the first value v < B has B ≤ 2v, v is on level L - T and P(n) ≤ (1 + 1/(3B))^k₁ P(v), with 3 ∤ v if k₁ ≥ 1; `O1_of_scan`: if P ≤ M below B and P ≤ M' on [B/2, B) off multiples of 3, then M < 2 and M'(1 + 1/(3B))^K < 2 give O1 for every n with at most K odd steps (the scan itself is `cmax.py`); `P_le_scan_class`, `Mk_exact`, `P_le_of_scan_class`: the per-class form with bounds M_k, M'_j indexed by the number of odd steps, giving the exact M_k and O1′ for bounded k | 2.9 |
 | `Collatz/C6.lean` | `C6`: a value with an odd step before it is not a multiple of 3, so the backward-walk values u_1, ..., u_(k-1) are units mod 3; `C6_entry`: for k ≥ 2 the entry (4^j - 1)/3 has 3 ∤ j; `C6_level2`: for k ≥ 3 the odd value y before it, 3y + 1 = 2^h x, has 3 ∤ y, so 2^h x ≢ 1 (mod 9); `prev_odd`: the step from one odd value to the previous one | 2.8 |
 | `Collatz/Terras.lean` | `terras`, `tvec_surj`: for T(x) = x/2 or (3x + 1)/2 the first m parity bits determine x mod 2^m, and every pattern occurs (Terras 1976); `P8`, `P8_exists`: the same for col, with the word up to its m-th E | 2, 3 |
 
