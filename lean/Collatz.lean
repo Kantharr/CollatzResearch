@@ -7,6 +7,7 @@ import Collatz.Bounds
 import Collatz.Tree
 import Collatz.Products
 import Collatz.Cycles
+import Collatz.CycleLength
 import Collatz.Scale
 import Collatz.C6
 import Collatz.Terras
