@@ -10,16 +10,16 @@ height `w + δ` with `ln(3/2) ≤ δ ≤ ln(3/2) + 1/(3x)`, and a halving moves 
 of `WalkData.lean`, read through the cells `cell w = min nC ⌊w · 10^5⌋₊`, decreases by at least
 `X0/x - 0.723` over each odd step and its halving (`up_step`) and does not increase over a further
 halving (`down_step`); the destination cells are pinned by `0.40546 < ln(3/2) < 0.405466` and
-`0.69314 < ln 2 < 0.69315`, and the reward bound `e^(-w) ≤ Ecert j / 2^64` by `e^D ≥ 1 + D + D^2/2`.
+`0.69314 < ln 2 < 0.69315`, and the reward bound `e^(-w) ≤ E j / 2^64` by `e^D ≥ 1 + D + D^2/2`.
 
-Telescoping gives, for every check-passing certificate (so far nothing is trusted):
+Telescoping gives, for every certificate satisfying `Valid` (so far nothing is assumed about the data):
 
 * `walk_cycle`: around a cycle whose members are all `≥ X0`, `∑ X0/x ≤ 0.723 k` over its `k` odd
   members;
 * `walk_excursion`: along a path that stays `≥ B` until it drops below `B` by a halving,
   `∑ B/x ≤ 0.723 k₁ + Rcap/2^64` over its `k₁` odd values, `Rcap/2^64 ≤ 0.81094`.
 
-With `cert_ok` (proved by `native_decide`, so these also depend on the axiom it records):
+With `cert_valid` (the certificate checked by the kernel, `WalkCertOK.lean`; standard axioms only):
 
 * `thm27`: **Hercher's Theorem 27 with `0.723` in place of `3/4`**, for `X0 ≥ 10^6`;
 * `thm27_cycle`: hence `2^m ≤ 3^k · exp(0.723 k / (3 X0))` for such a cycle, and `thm27_of_verified`,
@@ -116,50 +116,50 @@ theorem cell_down {w : ℝ} (hw : 0 ≤ w - log 2) :
 /-! ## The certificate in real terms -/
 
 /-- The potential at height `w`. -/
-noncomputable def pot (H : Array ℕ) (w : ℝ) : ℝ := (H[cell w]! : ℝ) / sc
+noncomputable def pot (H : ℕ → ℕ) (w : ℝ) : ℝ := (H (cell w) : ℝ) / sc
 
 section
 
-variable {H E : Array ℕ} {lo : ℕ}
+variable {H E : ℕ → ℕ} {lo : ℕ}
 
-theorem pow_le_E (hE0 : E[0]! = sc) (hrec : ∀ j < nC, E[j]! * Q ≤ E[j + 1]! * sc) :
-    ∀ j ≤ nC, ((Q : ℝ) / sc) ^ j ≤ (E[j]! : ℝ) / sc := by
+theorem pow_le_E (hE0 : E 0 = sc) (hrec : ∀ j < nC, E j * Q ≤ E (j + 1) * sc) :
+    ∀ j ≤ nC, ((Q : ℝ) / sc) ^ j ≤ (E j : ℝ) / sc := by
   intro j
   induction j with
   | zero => intro _; rw [hE0, pow_zero, div_self sc_pos.ne']
   | succ j ih =>
     intro hj
     have h1 := ih (by omega)
-    have h2 : (E[j]! : ℝ) * Q ≤ (E[j + 1]! : ℝ) * sc := by exact_mod_cast hrec j (by omega)
+    have h2 : (E j : ℝ) * Q ≤ (E (j + 1) : ℝ) * sc := by exact_mod_cast hrec j (by omega)
     have hQ : (0 : ℝ) ≤ (Q : ℝ) / sc := by positivity
     rw [pow_succ]
-    calc ((Q : ℝ) / sc) ^ j * (Q / sc) ≤ (E[j]! / sc) * (Q / sc) := mul_le_mul_of_nonneg_right h1 hQ
-      _ = (E[j]! * Q) / sc / sc := by ring
-      _ ≤ (E[j + 1]! * sc) / sc / sc := by gcongr
-      _ = E[j + 1]! / sc := by rw [mul_div_assoc, div_self sc_pos.ne', mul_one]
+    calc ((Q : ℝ) / sc) ^ j * (Q / sc) ≤ (E j / sc) * (Q / sc) := mul_le_mul_of_nonneg_right h1 hQ
+      _ = (E j * Q) / sc / sc := by ring
+      _ ≤ (E (j + 1) * sc) / sc / sc := by gcongr
+      _ = E (j + 1) / sc := by rw [mul_div_assoc, div_self sc_pos.ne', mul_one]
 
-/-- The reward bound: `e^(-w) ≤ Ecert (cell w) / 2^64`. -/
-theorem exp_neg_le_E (hE0 : E[0]! = sc) (hrec : ∀ j < nC, E[j]! * Q ≤ E[j + 1]! * sc) {w : ℝ}
-    (hw : 0 ≤ w) : exp (-w) ≤ (E[cell w]! : ℝ) / sc := by
+/-- The reward bound: `e^(-w) ≤ E (cell w) / 2^64`. -/
+theorem exp_neg_le_E (hE0 : E 0 = sc) (hrec : ∀ j < nC, E j * Q ≤ E (j + 1) * sc) {w : ℝ}
+    (hw : 0 ≤ w) : exp (-w) ≤ (E (cell w) : ℝ) / sc := by
   have hc := cell_div_le hw
   calc exp (-w) ≤ exp (-((cell w : ℝ) / 100000)) := exp_le_exp.2 (by linarith)
     _ = exp (-(1 / 100000)) ^ (cell w) := by rw [← Real.exp_nat_mul]; congr 1; ring
     _ ≤ ((Q : ℝ) / sc) ^ (cell w) := pow_le_pow_left₀ (exp_pos _).le exp_neg_D_le _
     _ ≤ _ := pow_le_E hE0 hrec _ (cell_le w)
 
-theorem pot_bounds (hc : check H E lo = true) (w : ℝ) :
+theorem pot_bounds (hc : Valid H E lo) (w : ℝ) :
     (lo : ℝ) / sc ≤ pot H w ∧ pot H w ≤ ((lo : ℝ) + Rcap) / sc := by
-  obtain ⟨-, -, -, hb, -⟩ := check_sound hc
+  obtain ⟨-, -, -, hb, -⟩ := hc
   obtain ⟨h1, h2⟩ := hb (cell w) (cell_le w)
-  have h1' : (lo : ℝ) ≤ H[cell w]! := by exact_mod_cast h1
-  have h2' : (H[cell w]! : ℝ) ≤ lo + Rcap := by exact_mod_cast h2
+  have h1' : (lo : ℝ) ≤ H (cell w) := by exact_mod_cast h1
+  have h2' : (H (cell w) : ℝ) ≤ lo + Rcap := by exact_mod_cast h2
   exact ⟨div_le_div_of_nonneg_right h1' sc_pos.le, div_le_div_of_nonneg_right h2' sc_pos.le⟩
 
 /-- **The up-step.** An odd value `v ≥ X0 ≥ 10^6` and the halving after it lower the potential by
 at least `X0/v - 0.723`. -/
-theorem up_step (hc : check H E lo = true) {X0 v : ℝ} (hX0 : 1000000 ≤ X0) (hv : X0 ≤ v) :
+theorem up_step (hc : Valid H E lo) {X0 v : ℝ} (hX0 : 1000000 ≤ X0) (hv : X0 ≤ v) :
     X0 / v - 723 / 1000 ≤ pot H (log (v / X0)) - pot H (log ((3 * v + 1) / 2 / X0)) := by
-  obtain ⟨hE0, hup, -, -, hrec⟩ := check_sound hc
+  obtain ⟨hE0, hup, -, -, hrec⟩ := hc
   have hX : 0 < X0 := by linarith
   have hv0 : 0 < v := by linarith
   set w := log (v / X0) with hwdef
@@ -182,25 +182,25 @@ theorem up_step (hc : check H E lo = true) {X0 v : ℝ} (hX0 : 1000000 ≤ X0) (
     linarith
   obtain ⟨hc1, hc2⟩ := cell_up (δ := δ) hw (by linarith) (by linarith)
   have hineq := hup (cell w) (cell_le w) (cell (w + δ)) hc1 hc2
-  have hcast : 1000 * (E[cell w]! : ℝ) + 1000 * (H[cell (w + δ)]! : ℝ) ≤
-      1000 * (H[cell w]! : ℝ) + 723 * sc := by exact_mod_cast hineq
-  have hrew : X0 / v ≤ (E[cell w]! : ℝ) / sc := by
+  have hcast : 1000 * (E (cell w) : ℝ) + 1000 * (H (cell (w + δ)) : ℝ) ≤
+      1000 * (H (cell w) : ℝ) + 723 * sc := by exact_mod_cast hineq
+  have hrew : X0 / v ≤ (E (cell w) : ℝ) / sc := by
     have := exp_neg_le_E hE0 hrec hw
     rwa [hwdef, Real.exp_neg, Real.exp_log (by positivity), inv_div] at this
   rw [hsplit]
   simp only [pot]
-  have key : (E[cell w]! : ℝ) ≤ (H[cell w]! : ℝ) - H[cell (w + δ)]! + 723 / 1000 * sc := by
+  have key : (E (cell w) : ℝ) ≤ (H (cell w) : ℝ) - H (cell (w + δ)) + 723 / 1000 * sc := by
     linarith
-  have : (E[cell w]! : ℝ) / sc ≤
-      ((H[cell w]! : ℝ) - H[cell (w + δ)]! + 723 / 1000 * sc) / sc :=
+  have : (E (cell w) : ℝ) / sc ≤
+      ((H (cell w) : ℝ) - H (cell (w + δ)) + 723 / 1000 * sc) / sc :=
     div_le_div_of_nonneg_right key sc_pos.le
   rw [add_div, mul_div_assoc, div_self sc_pos.ne', mul_one, sub_div] at this
   linarith
 
 /-- **The down-step.** A halving from `v` to `v/2 ≥ X0 > 0` does not raise the potential. -/
-theorem down_step (hc : check H E lo = true) {X0 v : ℝ} (hX : 0 < X0) (hv : X0 ≤ v / 2) :
+theorem down_step (hc : Valid H E lo) {X0 v : ℝ} (hX : 0 < X0) (hv : X0 ≤ v / 2) :
     0 ≤ pot H (log (v / X0)) - pot H (log (v / 2 / X0)) := by
-  obtain ⟨-, -, hdn, -, -⟩ := check_sound hc
+  obtain ⟨-, -, hdn, -, -⟩ := hc
   have hv0 : 0 < v := by linarith
   have hsplit : log (v / 2 / X0) = log (v / X0) - log 2 := by
     rw [← Real.log_div (by positivity) (by norm_num)]
@@ -211,7 +211,7 @@ theorem down_step (hc : check H E lo = true) {X0 v : ℝ} (hX : 0 < X0) (hv : X0
     exact Real.log_nonneg (by rw [le_div_iff₀ hX]; linarith)
   obtain ⟨h1, h2, h3⟩ := cell_down hw
   have := hdn (cell (log (v / X0))) (cell_le _) h1 _ h2 h3
-  have h' : (H[cell (log (v / X0) - log 2)]! : ℝ) ≤ H[cell (log (v / X0))]! := by
+  have h' : (H (cell (log (v / X0) - log 2)) : ℝ) ≤ H (cell (log (v / X0))) := by
     exact_mod_cast this
   rw [hsplit, sub_nonneg]
   exact div_le_div_of_nonneg_right h' sc_pos.le
@@ -223,14 +223,14 @@ noncomputable def wt (X0 : ℝ) (x : ℤ) (i : ℕ) : ℝ := log ((col^[i] x : �
 
 /-- The potential at position `i + 1`: at a value `3y + 1` just reached from an odd `y` it is read at
 the next value `(3y + 1)/2`, so that the odd step and its halving count as one up-step. -/
-noncomputable def G (H : Array ℕ) (X0 : ℝ) (x : ℤ) (i : ℕ) : ℝ :=
+noncomputable def G (H : ℕ → ℕ) (X0 : ℝ) (x : ℤ) (i : ℕ) : ℝ :=
   if col^[i] x % 2 = 1 then pot H (wt X0 x (i + 2)) else pot H (wt X0 x (i + 1))
 
 /-- The reward of position `i`. -/
 noncomputable def rew (X0 : ℝ) (x : ℤ) (i : ℕ) : ℝ :=
   if col^[i] x % 2 = 1 then X0 / (col^[i] x : ℝ) - 723 / 1000 else 0
 
-theorem core_step (hc : check H E lo = true) {x : ℤ} {X0 : ℝ} (hX0 : 1000000 ≤ X0) (p : ℕ)
+theorem core_step (hc : Valid H E lo) {x : ℤ} {X0 : ℝ} (hX0 : 1000000 ≤ X0) (p : ℕ)
     (h0 : X0 ≤ col^[p] x) (h1 : col^[p] x % 2 = 0 → X0 ≤ col^[p + 1] x) :
     rew X0 x p ≤ pot H (wt X0 x p) - G H X0 x p := by
   have hX : (0 : ℝ) < X0 := by linarith
@@ -259,7 +259,7 @@ theorem core_step (hc : check H E lo = true) {x : ℤ} {X0 : ℝ} (hX0 : 1000000
     rw [h2r]
     exact up_step hc hX0 h0
 
-theorem step_le (hc : check H E lo = true) {x : ℤ} {X0 : ℝ} (hX0 : 1000000 ≤ X0) (i : ℕ)
+theorem step_le (hc : Valid H E lo) {x : ℤ} {X0 : ℝ} (hX0 : 1000000 ≤ X0) (i : ℕ)
     (h1 : X0 ≤ col^[i + 1] x) (h2 : col^[i + 1] x % 2 = 0 → X0 ≤ col^[i + 2] x) :
     rew X0 x (i + 1) ≤ G H X0 x i - G H X0 x (i + 1) := by
   rcases Int.emod_two_eq_zero_or_one (col^[i] x) with he | ho
@@ -273,7 +273,7 @@ theorem step_le (hc : check H E lo = true) {x : ℤ} {X0 : ℝ} (hX0 : 1000000 �
     show (0 : ℝ) ≤ pot H (wt X0 x (i + 2)) - pot H (wt X0 x (i + 2))
     simp
 
-theorem sum_rew_le (hc : check H E lo = true) {x : ℤ} {X0 : ℝ} (hX0 : 1000000 ≤ X0) (N : ℕ)
+theorem sum_rew_le (hc : Valid H E lo) {x : ℤ} {X0 : ℝ} (hX0 : 1000000 ≤ X0) (N : ℕ)
     (hstep : ∀ i < N, X0 ≤ col^[i + 1] x ∧ (col^[i + 1] x % 2 = 0 → X0 ≤ col^[i + 2] x)) :
     ∑ i ∈ range N, rew X0 x (i + 1) ≤ G H X0 x 0 - G H X0 x N := by
   rw [← Finset.sum_range_sub' (G H X0 x) N]
@@ -309,9 +309,8 @@ theorem sum_rew (X0 : ℝ) (x : ℤ) (N : ℕ) :
 /-! ## Cycles -/
 
 /-- **The walk bound for cycles.** For a cycle through `x > 0` whose members are all `≥ X0 ≥ 10^6`,
-the sum of `X0/y` over its odd members `y` is at most `0.723 k`, for any certificate passing the
-check. -/
-theorem walk_cycle {H E : Array ℕ} {lo : ℕ} (hc : check H E lo = true) {x : ℤ} {L : ℕ}
+the sum of `X0/y` over its odd members `y` is at most `0.723 k`, for any valid certificate. -/
+theorem walk_cycle {H E : ℕ → ℕ} {lo : ℕ} (hc : Valid H E lo) {x : ℤ} {L : ℕ}
     (hL : 0 < L) (hcyc : col^[L] x = x) {X0 : ℝ} (hX0 : 1000000 ≤ X0)
     (hbig : ∀ i < L, X0 ≤ col^[i] x) :
     ∑ i ∈ range L, (if col^[i] x % 2 = 1 then X0 / (col^[i] x : ℝ) else 0) ≤
@@ -343,7 +342,7 @@ theorem walk_cycle {H E : Array ℕ} {lo : ℕ} (hc : check H E lo = true) {x : 
 /-- **The walk bound for excursions.** If the values `col^[i] x`, `i < T`, are all `≥ B ≥ 10^6` and
 `col^[T] x < B`, the sum of `B/y` over the odd values `y` among them is at most
 `0.723 k₁ + Rcap/2^64`. -/
-theorem walk_excursion {H E : Array ℕ} {lo : ℕ} (hc : check H E lo = true) {x : ℤ} {T : ℕ}
+theorem walk_excursion {H E : ℕ → ℕ} {lo : ℕ} (hc : Valid H E lo) {x : ℤ} {T : ℕ}
     (hT : 1 ≤ T) {B : ℝ} (hB : 1000000 ≤ B) (hbig : ∀ i < T, B ≤ col^[i] x)
     (hlt : (col^[T] x : ℝ) < B) :
     ∑ i ∈ range T, (if col^[i] x % 2 = 1 then B / (col^[i] x : ℝ) else 0) ≤
@@ -419,7 +418,7 @@ theorem thm27 {x : ℤ} {L : ℕ} (hL : 0 < L) (hcyc : col^[L] x = x) {X0 : ℝ}
     (hX0 : 1000000 ≤ X0) (hbig : ∀ i < L, X0 ≤ col^[i] x) :
     ∑ i ∈ range L, (if col^[i] x % 2 = 1 then X0 / (col^[i] x : ℝ) else 0) ≤
       723 / 1000 * kOf (wordOf x L) :=
-  walk_cycle cert_ok hL hcyc hX0 hbig
+  walk_cycle cert_valid hL hcyc hX0 hbig
 
 /-- **The cycle inequality.** For such a cycle with `k` odd and `m` even steps,
 `2^m ≤ 3^k · exp(0.723 k / (3 X0))`. -/
@@ -474,7 +473,7 @@ theorem excursion {x : ℤ} {T : ℕ} (hT : 1 ≤ T) {B : ℝ} (hB : 1000000 ≤
     (hbig : ∀ i < T, B ≤ col^[i] x) (hlt : (col^[T] x : ℝ) < B) :
     ∑ i ∈ range T, (if col^[i] x % 2 = 1 then B / (col^[i] x : ℝ) else 0) ≤
       723 / 1000 * kOf (wordOf x T) + 81094 / 100000 := by
-  have := walk_excursion cert_ok hT hB hbig hlt
+  have := walk_excursion cert_valid hT hB hbig hlt
   linarith [Rcap_le]
 
 /-- **The excursion bound for `P`.** Under the hypotheses of `excursion`, the product over the

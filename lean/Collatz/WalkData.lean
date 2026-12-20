@@ -17,19 +17,15 @@ telescopes along the walk (`Walk.lean`). Which cells a step can reach is a fixed
 `0.69314 ≤ ln 2 ≤ 0.69315`.
 
 **This file.** `potential` finds `h` by the same floating-point Gauss–Seidel iteration as
-`cyclebound.py` (rewards raised by `10^-9`). It is then rounded to integers `Hcert` at scale `2^64`,
-and `check` verifies every inequality in exact natural-number arithmetic: the up- and
-down-inequalities with the reward bounds `Ecert j`, the local reward recursion
-`Ecert (j+1) · 2^64 ≥ Ecert j · Q` (so that `Ecert j / 2^64 ≥ (Q / 2^64)^j ≥ e^(-j·10^-5)`,
-`Walk.lean`), and that all values lie in `[lo, lo + Rcap]`, `Rcap / 2^64 ≤ 0.81094`. Nothing about
-the floating-point computation is trusted: only `check`'s verdict is used, through `check_sound`.
-
-`cert_ok : check Hcert Ecert loCert = true` (in `WalkCertOK.lean`, so that the slow step is built
-once) is proved by `native_decide`, i.e. by Lean's compiled evaluator: 300,001 cells are far beyond
-kernel reduction. `native_decide` records the evaluation as an axiom
-(`cert_ok._native.native_decide.ax_1_1`), so every theorem that uses the certificate depends on it, that
-is on trusting the Lean compiler, in addition to the standard axioms. The theorems for an arbitrary
-check-passing certificate (`walk_cycle`, `walk_excursion`) use only the standard axioms.
+`cyclebound.py` (rewards raised by `10^-9`); `Hcert` rounds it to integers at scale `2^64`. Nothing
+about this computation is trusted: `WalkCertOK.lean` turns the values into kernel data and the
+kernel checks them. `Valid H E lo` states what a certificate must satisfy: the up- and
+down-inequalities, the reward recursion `E (j+1) · 2^64 ≥ E j · Q` with `E 0 = 2^64` (so that
+`E j / 2^64 ≥ (Q / 2^64)^j ≥ e^(-j·10^-5)`, `Walk.lean`), and that all values lie in
+`[lo, lo + Rcap]`, `Rcap / 2^64 ≤ 0.81094`. The check is split into eleven Boolean parts
+(`part*`) on the list `L` of potential values and the list `M` of reward bounds; each part is a few
+linear passes over the lists, so that the kernel can evaluate it by `decide +kernel`, and
+`valid_of_parts` proves that together they give `Valid`.
 -/
 
 namespace Collatz.WalkCert
@@ -94,47 +90,131 @@ def potential : Array Float := Id.run do
 /-- The potential rounded to integers at scale `2^64` (all values lie in `[0, 1)`). -/
 def Hcert : Array ℕ := potential.map fun x => (x * 18446744073709551616.0).round.toUInt64.toNat
 
-/-- Upper bounds for `2^64 · e^(-j·10^-5)`: `E 0 = 2^64`, `E (j+1) = ⌈E j · Q / 2^64⌉`. -/
-def Ecert : Array ℕ := Id.run do
-  let mut e : Array ℕ := Array.mkEmpty (nC + 1)
-  let mut v := sc
-  for _ in [0:nC + 1] do
-    e := e.push v
-    v := (v * Q + sc - 1) / sc
-  return e
+/-- What a certificate must satisfy, with `H` and `E` read as functions. -/
+structure Valid (H E : ℕ → ℕ) (lo : ℕ) : Prop where
+  e0 : E 0 = sc
+  up : ∀ j ≤ nC, ∀ i, u0 j ≤ i → i ≤ u1 j → 1000 * E j + 1000 * H i ≤ 1000 * H j + 723 * sc
+  dn : ∀ j ≤ nC, dnStart ≤ j → ∀ i, d0 j ≤ i → i ≤ d1 j → H i ≤ H j
+  range : ∀ j ≤ nC, lo ≤ H j ∧ H j ≤ lo + Rcap
+  erec : ∀ j < nC, E j * Q ≤ E (j + 1) * sc
 
-def loCert : ℕ := Hcert.foldl min sc
+/-- The up-inequalities from every cell `j` to the cell `j + a`. -/
+def upOK (L M : List ℕ) (a : ℕ) : Bool :=
+  (List.zipWith (fun (p : ℕ × ℕ) h' => decide (1000 * p.1 + 1000 * h' ≤ 1000 * p.2 + 723 * sc))
+    (List.zip M L) (L.drop a)).all (fun b => b)
 
-/-! ## The exact check -/
+/-- The down-inequalities from every cell `i + a` to the cell `i`. -/
+def dnOK (L : List ℕ) (a : ℕ) : Bool :=
+  (List.zipWith (fun hi hj => decide (hi ≤ hj)) L (L.drop a)).all (fun b => b)
 
-/-- All inequalities of cell `j`. -/
-def cellOK (H E : Array ℕ) (lo j : ℕ) : Bool :=
-  (List.range' (u0 j) (u1 j + 1 - u0 j)).all
-      (fun i => 1000 * E[j]! + 1000 * H[i]! ≤ 1000 * H[j]! + 723 * sc) &&
-    (if dnStart ≤ j then (List.range' (d0 j) (d1 j + 1 - d0 j)).all (fun i => H[i]! ≤ H[j]!)
-      else true) &&
-    (lo ≤ H[j]! && H[j]! ≤ lo + Rcap) &&
-    (if j < nC then E[j]! * Q ≤ E[j + 1]! * sc else true)
+def partLen (L M : List ℕ) : Bool := L.length == nC + 1 && M.length == nC + 1
+def partE0 (M : List ℕ) : Bool := M.getD 0 0 == sc
+/-- The reward recursion `M (j+1) · 2^64 ≥ M j · Q`. -/
+def partErec (M : List ℕ) : Bool :=
+  (List.zipWith (fun a b => decide (a * Q ≤ b * sc)) M (M.drop 1)).all (fun b => b)
+def partUp0 (L M : List ℕ) : Bool := upOK L M up0
+def partUp1 (L M : List ℕ) : Bool := upOK L M up1
+def partDn0 (L : List ℕ) : Bool := dnOK L dn0
+def partDn1 (L : List ℕ) : Bool := dnOK L dn1
+/-- `hN` is the value of the tail cell. -/
+def partLast (L : List ℕ) (hN : ℕ) : Bool := L.getD nC 0 == hN
+/-- Up-steps from the cells `j ≥ nC - up0`, which all land in the tail cell `nC`. -/
+def partTailUp (L M : List ℕ) (hN : ℕ) : Bool :=
+  ((List.zip M L).drop (nC - up0)).all
+    (fun p => decide (1000 * p.1 + 1000 * hN ≤ 1000 * p.2 + 723 * sc))
+/-- Down-steps from the tail cell, which reach every cell `≥ nC - dn0`. -/
+def partTailDn (L : List ℕ) (hN : ℕ) : Bool := (L.drop (nC - dn0)).all (fun h => decide (h ≤ hN))
+def partRange (L : List ℕ) (lo : ℕ) : Bool :=
+  L.all (fun h => decide (lo ≤ h) && decide (h ≤ lo + Rcap))
 
-def check (H E : Array ℕ) (lo : ℕ) : Bool :=
-  E[0]! == sc && (List.range (nC + 1)).all (cellOK H E lo)
+/-! ## Soundness -/
 
-theorem check_sound {H E : Array ℕ} {lo : ℕ} (h : check H E lo = true) :
-    E[0]! = sc ∧
-    (∀ j ≤ nC, ∀ i, u0 j ≤ i → i ≤ u1 j → 1000 * E[j]! + 1000 * H[i]! ≤ 1000 * H[j]! + 723 * sc) ∧
-    (∀ j ≤ nC, dnStart ≤ j → ∀ i, d0 j ≤ i → i ≤ d1 j → H[i]! ≤ H[j]!) ∧
-    (∀ j ≤ nC, lo ≤ H[j]! ∧ H[j]! ≤ lo + Rcap) ∧
-    (∀ j < nC, E[j]! * Q ≤ E[j + 1]! * sc) := by
-  simp only [check, Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at h
-  obtain ⟨hE0, hall⟩ := h
-  have hc : ∀ j ≤ nC, cellOK H E lo j = true := fun j hj => hall j (by omega)
-  simp only [cellOK, Bool.and_eq_true, List.all_eq_true, List.mem_range'_1, decide_eq_true_eq] at hc
-  refine ⟨hE0, fun j hj i h1 h2 => (hc j hj).1.1.1 i ⟨h1, by omega⟩, fun j hj hd i h1 h2 => ?_,
-    fun j hj => (hc j hj).1.2, fun j hj => ?_⟩
-  · have := (hc j hj).1.1.2
-    simp only [hd, ↓reduceIte, List.all_eq_true, List.mem_range'_1, decide_eq_true_eq] at this
-    exact this i ⟨h1, by omega⟩
-  · have := (hc j hj.le).2
-    simpa [hj] using this
+theorem all_zipWith {α β : Type} {f : α → β → Bool} {l1 : List α} {l2 : List β}
+    (h : (List.zipWith f l1 l2).all (fun b => b) = true) (k : ℕ) (h1 : k < l1.length)
+    (h2 : k < l2.length) : f l1[k] l2[k] = true := by
+  rw [List.all_eq_true] at h
+  have hk : k < (List.zipWith f l1 l2).length := by simp [h1, h2]
+  have := h _ (List.getElem_mem hk)
+  simpa using this
+
+theorem all_drop {α : Type} {p : α → Bool} {l : List α} {m : ℕ} (h : (l.drop m).all p = true)
+    (k : ℕ) (hm : m ≤ k) (hk : k < l.length) : p l[k] = true := by
+  rw [List.all_eq_true] at h
+  have hk' : k - m < (l.drop m).length := by simp; omega
+  have := h _ (List.getElem_mem hk')
+  simpa [List.getElem_drop, show m + (k - m) = k by omega] using this
+
+theorem valid_of_parts {L M : List ℕ} {lo hN : ℕ} (hlen : partLen L M = true)
+    (he0 : partE0 M = true) (her : partErec M = true) (hu0 : partUp0 L M = true)
+    (hu1 : partUp1 L M = true) (hd0 : partDn0 L = true) (hd1 : partDn1 L = true)
+    (hl : partLast L hN = true) (htu : partTailUp L M hN = true) (htd : partTailDn L hN = true)
+    (hr : partRange L lo = true) : Valid (fun i => L.getD i 0) (fun i => M.getD i 0) lo := by
+  simp only [partLen, partLast, partE0, Bool.and_eq_true, beq_iff_eq] at hlen hl he0
+  obtain ⟨hlen, hlenM⟩ := hlen
+  subst hl
+  simp only [partUp0, partUp1, partDn0, partDn1, partTailUp, partTailDn, partRange, partErec] at *
+  have hZ : (List.zip M L).length = nC + 1 := by simp [hlenM, hlen]
+  have hG : ∀ j (hj : j < nC + 1), L.getD j 0 = L[j]'(by omega) := fun j hj => by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show j < L.length by omega)]
+  have hE : ∀ j (hj : j < nC + 1), M[j]'(by omega) = M.getD j 0 := fun j hj => by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show j < M.length by omega)]
+  -- the up-inequality at offset `a`, read at cell `j`
+  have hup : ∀ a, upOK L M a = true → ∀ j, j + a ≤ nC →
+      1000 * M.getD j 0 + 1000 * L.getD (j + a) 0 ≤ 1000 * L.getD j 0 + 723 * sc := by
+    intro a ha j hj
+    have := all_zipWith ha j (by omega) (by simp; omega)
+    simp only [List.getElem_zip, List.getElem_drop, decide_eq_true_eq] at this
+    rw [hE j (by omega), ← hG j (by omega), ← hG (a + j) (by omega)] at this
+    rwa [Nat.add_comm j a]
+  have hdn : ∀ a, dnOK L a = true → ∀ i, i + a ≤ nC → L.getD i 0 ≤ L.getD (i + a) 0 := by
+    intro a ha i hi
+    have := all_zipWith ha i (by omega) (by simp; omega)
+    simp only [List.getElem_drop, decide_eq_true_eq] at this
+    rw [hG i (by omega), hG (i + a) (by omega)]
+    simpa [Nat.add_comm] using this
+  refine ⟨he0, ?_, ?_, ?_, ?_⟩
+  · -- up
+    intro j hj i hi1 hi2
+    simp only [u0, u1, nC, up0, up1] at hi1 hi2 hj
+    by_cases hc : j + 40547 ≤ 300000
+    · have hj' : j < 300000 := by omega
+      simp only [hj', ↓reduceIte] at hi1 hi2
+      rcases (show i = j + 40546 ∨ i = j + 40547 by omega) with rfl | rfl
+      · exact hup up0 hu0 j (by simp [up0, nC]; omega)
+      · exact hup up1 hu1 j (by simp [up1, nC]; omega)
+    · have hi : i = 300000 := by
+        by_cases hj' : j < 300000 <;> simp only [hj', ↓reduceIte] at hi1 hi2 <;> omega
+      subst hi
+      have := all_drop htu j (by simp [nC, up0]; omega) (by rw [hZ]; simp [nC]; omega)
+      simp only [List.getElem_zip, decide_eq_true_eq] at this
+      rw [hE j (by simp [nC]; omega), ← hG j (by simp [nC]; omega)] at this
+      exact this
+  · -- down
+    intro j hj hjs i hi1 hi2
+    simp only [d0, d1, nC, dnStart, dn0, dn1] at hi1 hi2 hj hjs
+    by_cases hjn : j < 300000
+    · simp only [hjn, ↓reduceIte] at hi2
+      rcases (show i + 69315 = j ∨ i + 69314 = j by omega) with h | h
+      · rw [← h]; exact hdn dn0 hd0 i (by simp [dn0, nC]; omega)
+      · rw [← h]; exact hdn dn1 hd1 i (by simp [dn1, nC]; omega)
+    · simp only [hjn, ↓reduceIte] at hi2
+      have hj3 : j = 300000 := by omega
+      subst hj3
+      have := all_drop (l := L) htd i (by simp [nC, dn0]; omega) (by rw [hlen]; simp [nC]; omega)
+      simp only [decide_eq_true_eq] at this
+      rw [hG i (by simp [nC]; omega)]
+      exact this
+  · -- range
+    intro j hj
+    have := (List.all_eq_true.1 hr) _ (List.getElem_mem (show j < L.length by omega))
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+    rw [hG j (by omega)]
+    exact this
+  · -- reward recursion
+    intro j hj
+    have := all_zipWith her j (by omega) (by simp; omega)
+    simp only [List.getElem_drop, decide_eq_true_eq] at this
+    rw [hE j (by omega), hE (1 + j) (by omega), Nat.add_comm 1 j] at this
+    exact this
 
 end Collatz.WalkCert
