@@ -27,7 +27,7 @@ in exact integer arithmetic (verify_exact), telescopes along it: sum over those 
 which stretches every reach below by about 1/c = 1.38 (1/(2 ln 2) = 1.386 is the limit of the method).
 
 This script scans n < B, finds M_k(B), M'_j, U_k and K_O1 (the maxima are confirmed exactly with
-integers, the binding entry bounds with 50-digit arithmetic), and lists the exact c_max(k, m) for
+integers, every entry bound with mpmath interval arithmetic), and lists the exact c_max(k, m) for
 small k against A1's bound.
 
     py -3 cmax.py --max 10000000 --out ../CollatzResearch/data/cmax
@@ -149,8 +149,7 @@ def main(argv: list[str]) -> int:
     f = math.log1p(1 / (3 * B))
     import mpmath as mp
     mp.mp.dps = 50
-    fm = mp.log1p(mp.mpf(1) / (3 * B))
-    wc = wR = None
+    wc = wR = wRx = None
     if a.walk_c > 0:
         from cyclebound import certificate, verify_exact
         ok, sweeps, rng, h = certificate(a.walk_c, a.walk_D, eps=1 / (3 * B) + 1e-12, boost=1e-9,
@@ -160,6 +159,7 @@ def main(argv: list[str]) -> int:
                                        Fraction(1, 3 * B))
         if ok:
             wc, wR = a.walk_c, float(Rx) + 1e-6
+            wRx = Rx + Fraction(1, 10 ** 6)  # exact, >= range(h)
             out(f"excursion lemma: certificate for c = {wc} with margin 1/(3B) VALID ({sweeps} sweeps,"
                 f" checked in exact arithmetic), R = range(h) + 1e-6 = {wR:.6f}")
         else:
@@ -171,11 +171,27 @@ def main(argv: list[str]) -> int:
             g = min(g, (wc * k1 + wR) / (3 * B))
         return g
 
-    def gain_mp(k1: int):
-        g = k1 * fm
-        if wc is not None:
-            g = min(g, (mp.mpf(str(wc)) * k1 + mp.mpf(str(wR))) / (3 * B))
-        return g
+    # Rigorous comparisons: mpmath interval arithmetic (every quantity enclosed, then compared by
+    # endpoints), so "ln M'_j + g(k1) <= ln X" is proved rather than evaluated.
+    iv = mp.iv
+    iv.dps = 50
+
+    def ivq(q: Fraction):
+        return iv.mpf(q.numerator) / q.denominator
+
+    iv_f = iv.log(1 + iv.mpf(1) / (3 * B))
+    iv_c = ivq(Fraction(str(wc))) if wc is not None else None
+    iv_R = ivq(wRx) if wc is not None else None
+    iv_lnMtop: dict = {}
+
+    def entry_le(j: int, k1: int, lt_lo) -> bool:
+        """Proved: ln M'_j + g(k1) <= lt_lo (one of the two forms of g suffices, g is their min)."""
+        if j not in iv_lnMtop:
+            iv_lnMtop[j] = iv.log(ivq(Mtop[j]))
+        base = iv_lnMtop[j]
+        if (base + k1 * iv_f).b <= lt_lo:
+            return True
+        return iv_c is not None and (base + (iv_c * k1 + iv_R) / (3 * B)).b <= lt_lo
     js = sorted(Mtop)
     jmax = max(js, key=lambda j: Mtop[j])
     out(f"M'_j: entry values v in [B/2, B), not multiples of 3; largest M'_j = {float(Mtop[jmax]):.10f}"
@@ -195,24 +211,26 @@ def main(argv: list[str]) -> int:
         return best[0] + 1, best[1]
 
     def confirm(target: Fraction, K: int) -> bool:
-        """50-digit check of ln M'_j + g(K - j) <= ln target for every j < K."""
-        lt = mp.log(mp.mpf(target.numerator) / target.denominator)
-        return all(mp.log(mp.mpf(Mtop[j].numerator) / Mtop[j].denominator) + gain_mp(K - j) <= lt
-                   for j in js if j < K)
+        """Interval-arithmetic proof of ln M'_j + g(K - j) <= ln target for every j < K."""
+        lt = iv.log(ivq(target)).a
+        return all(entry_le(j, K - j, lt) for j in js if j < K)
 
-    K1p, j1p = K_for(MB)
-    while not confirm(MB, K1p):
-        K1p -= 1
+    def reach(target: Fraction) -> tuple[int, int]:
+        """Largest K proved by confirm (the K + 1 check fails, so it is exact for this bound)."""
+        K, j = K_for(target)
+        while confirm(target, K + 1):
+            K += 1
+        while not confirm(target, K):
+            K -= 1
+        return K, j
+
+    K1p, j1p = reach(MB)
     out(f"  O1' (P(n) <= P({MB_n}) = {float(MB):.10f}) holds for every n with k(n) <= {K1p:,}"
-        f" (binding entry class j = {j1p}; checked to 50 digits)")
-    K1, j1 = K_for(Fraction(2))
-    while not confirm(Fraction(2), K1):
-        K1 -= 1
+        f" (binding entry class j = {j1p}; interval arithmetic)")
+    K1, j1 = reach(Fraction(2))
     out(f"  O1 (P(n) < 2, i.e. c < 2^(m+1) for every real word) holds for every n with k(n) <= {K1:,}")
     for target in (Fraction(13, 10), Fraction(3, 2)):
-        Kt, _ = K_for(target)
-        while not confirm(target, Kt):
-            Kt -= 1
+        Kt, _ = reach(target)
         out(f"  P(n) <= {float(target)} for every n with k(n) <= {Kt:,}")
     out()
     # exact M_k for every k where the entry bound stays below M_k(B)
@@ -226,18 +244,8 @@ def main(argv: list[str]) -> int:
         if k not in Mk:
             continue
         L, nstar = Mk[k]
-        lnL = math.log(float(L))
-        ok = True
-        for j in js:
-            if j >= k:
-                break
-            lhs = math.log(float(Mtop[j])) + gain(k - j)
-            if lhs < lnL - 1e-12:
-                continue
-            if lhs > lnL + 1e-12 or (mp.log(mp.mpf(Mtop[j].numerator) / Mtop[j].denominator) + gain_mp(k - j)
-                                     >= mp.log(mp.mpf(L.numerator) / L.denominator)):
-                ok = False
-                break
+        lnL_lo = iv.log(ivq(L)).a
+        ok = all(entry_le(j, k - j, lnL_lo) for j in js if j < k)
         if ok:
             pinned.append(k)
         if k <= 60 or k % 25 == 0:

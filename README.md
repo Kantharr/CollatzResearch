@@ -192,8 +192,8 @@ c <= (1 - 1/M_k) 2^(m+2), and the number of odd steps up to which O1 (P < 2) and
 hold for every n. The maxima are confirmed exactly in integers. By default it also applies the
 excursion lemma (notes 2.14): the trajectory above B is the walk of `cyclebound.py`, whose potential
 certificate (rebuilt with margin 1/(3B)) gives sum 1/x <= (0.7230 k1 + 0.8110)/B over those odd values,
-which stretches every reach by 1.38. `--walk-c 0` turns it off. The binding entry bounds are checked
-to 50 digits (mpmath). 10^7 takes about 25 s; 10^8 about 2 min and 400 MB. The scale lemma itself,
+which stretches every reach by 1.38. `--walk-c 0` turns it off. Every entry bound is proved with
+mpmath interval arithmetic, and each reach is exact (the next k fails). 10^7 takes about 25 s; 10^8 about 2 min and 400 MB. The scale lemma itself,
 and the step from the scan's maxima to O1, are proved in `lean/Collatz/Scale.lean`; the excursion
 lemma rests on the computed certificate.
 
