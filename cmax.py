@@ -31,6 +31,9 @@ integers, every entry bound with mpmath interval arithmetic), and lists the exac
 small k against A1's bound.
 
     py -3 cmax.py --max 10000000 --out ../CollatzResearch/data/cmax
+
+For B >= 10^9 the scan runs in C (cmaxscan.c) and this script reads its candidates:
+    py -3 cmax.py --scan-file ../CollatzResearch/data/cmax/cmaxscan_10000000000.txt --out ...
 """
 from __future__ import annotations
 
@@ -93,6 +96,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--walk-c", type=float, default=0.7230,
                     help="excursion-lemma constant (0 = plain scale lemma only; default 0.7230)")
     ap.add_argument("--walk-D", type=float, default=1e-5, help="cell width of the certificate (default 1e-5)")
+    ap.add_argument("--scan-file", default=None,
+                    help="read the candidates from cmaxscan.c's output instead of scanning in Python"
+                         " (B is taken from the file)")
     ap.add_argument("--out", default=None)
     a = ap.parse_args(argv)
     B = a.max
@@ -103,49 +109,81 @@ def main(argv: list[str]) -> int:
         print(s)
         lines.append(s)
 
-    K, M = scan(B)
-    t_scan = time.time() - t0
     EPS = 1e-9
-    # per k: best log P over n < B (candidates within EPS), and over [B/2, B)
-    best_all: dict[int, float] = {}
+    # per k: candidates for the best P over n < B (within EPS of the float maximum), and over
+    # [B/2, B) with 3 not dividing v; the maxima are then decided exactly by best_exact
     cand_all: dict[int, list] = {}
-    best_top: dict[int, float] = {}
     cand_top: dict[int, list] = {}
     nmin: dict[tuple[int, int], int] = {}
-    half = B // 2
-    for n in range(3, B):
-        k = K[n]
-        if k == 0:
-            continue  # powers of 2: P = 1
-        m = M[n]
-        if (k, m) not in nmin:
-            nmin[(k, m)] = n
-        lp = (m + 2) * LN2 - k * LN3 - math.log(n)
-        b = best_all.get(k)
-        if b is None or lp > b + EPS:
-            best_all[k] = lp
-            cand_all[k] = [(n, k, m)]
-        elif lp > b - EPS:
-            cand_all[k].append((n, k, m))
-            best_all[k] = max(b, lp)
-        if n >= half and n % 3 != 0:
-            b = best_top.get(k)
+    mof: dict[int, int] = {}
+    if a.scan_file:
+        omin: dict[tuple[int, int], int] = {}
+        with open(a.scan_file, encoding="utf-8") as fh:
+            header = fh.readline()
+            if not header.startswith("# cmaxscan"):
+                raise SystemExit("not a cmaxscan output file")
+            B = int(header.split("B=")[1].split()[0])
+            for line in fh:
+                kind, k, x, y = line.split()
+                k = int(k)
+                if kind == "N":
+                    omin[(k, int(x))] = int(y)
+                    continue
+                n, m = int(x), int(y)
+                mof[n] = m
+                (cand_all if kind == "A" else cand_top).setdefault(k, []).append((n, k, m))
+        # smallest n of each pair (k, m): n = o 2^(m - m') for the smallest odd o with (k, m')
+        for (k, m1), o in omin.items():
+            v, m = o, m1
+            while v < B:
+                if nmin.get((k, m), B) > v:
+                    nmin[(k, m)] = v
+                v, m = 2 * v, m + 1
+        t_scan = time.time() - t0
+        scan_note = f"cmaxscan.c, {a.scan_file.replace(chr(92), '/').split('/')[-1]}"
+    else:
+        K, M = scan(B)
+        t_scan = time.time() - t0
+        scan_note = f"{t_scan:.0f} s"
+        best_all: dict[int, float] = {}
+        best_top: dict[int, float] = {}
+        half = B // 2
+        for n in range(3, B):
+            k = K[n]
+            if k == 0:
+                continue  # powers of 2: P = 1
+            m = M[n]
+            if (k, m) not in nmin:
+                nmin[(k, m)] = n
+            lp = (m + 2) * LN2 - k * LN3 - math.log(n)
+            b = best_all.get(k)
             if b is None or lp > b + EPS:
-                best_top[k] = lp
-                cand_top[k] = [(n, k, m)]
+                best_all[k] = lp
+                cand_all[k] = [(n, k, m)]
             elif lp > b - EPS:
-                cand_top[k].append((n, k, m))
-                best_top[k] = max(b, lp)
+                cand_all[k].append((n, k, m))
+                best_all[k] = max(b, lp)
+            if n >= half and n % 3 != 0:
+                b = best_top.get(k)
+                if b is None or lp > b + EPS:
+                    best_top[k] = lp
+                    cand_top[k] = [(n, k, m)]
+                elif lp > b - EPS:
+                    cand_top[k].append((n, k, m))
+                    best_top[k] = max(b, lp)
+        for c in list(cand_all.values()) + list(cand_top.values()):
+            for n, _, m in c:
+                mof[n] = m
     Mk = {k: best_exact(c) for k, c in cand_all.items()}
     Mtop = {j: best_exact(c)[0] for j, c in cand_top.items()}
     Mtop[0] = Fraction(1)  # entry at a power of 2 in [B/2, B): P = 1
     MB, MB_k = max((v[0], k) for k, v in Mk.items())
     MB_n = Mk[MB_k][1]
 
-    out(f"A' and O1 for bounded k: scan of 3 <= n < B = {B:,} ({t_scan:.0f} s)")
+    out(f"A' and O1 for bounded k: scan of 3 <= n < B = {B:,} ({scan_note})")
     out()
     out(f"M_B = max P(n), n < B: {float(MB):.10f} at n = {MB_n} (k = {MB_k}),"
-        f" exactly 2^{M[MB_n] + 2} / (3^{MB_k} * {MB_n})")
+        f" exactly 2^{mof[MB_n] + 2} / (3^{MB_k} * {MB_n})")
     f = math.log1p(1 / (3 * B))
     import mpmath as mp
     mp.mp.dps = 50
@@ -248,9 +286,9 @@ def main(argv: list[str]) -> int:
         ok = all(entry_le(j, k - j, lnL_lo) for j in js if j < k)
         if ok:
             pinned.append(k)
-        if k <= 60 or k % 25 == 0:
+        if k <= 120 or k % 25 == 0:
             a1 = ((1.5) ** k - 1) / 8
-            out(f"{k:>4} {nstar:>10} {M[nstar]:>5} {float(L):>14.10f} {'yes' if ok else 'no':>6} {a1:>10.4g}"
+            out(f"{k:>4} {nstar:>10} {mof[nstar]:>5} {float(L):>14.10f} {'yes' if ok else 'no':>6} {a1:>10.4g}"
                 f" {1 - 1 / float(L):>11.6f}")
     first_gap = next((k for k in range(1, kmax_scan + 1) if k not in pinned), None)
     out(f"M_k is exact for every k < {first_gap} ({len(pinned)} of {kmax_scan} values of k in all)")

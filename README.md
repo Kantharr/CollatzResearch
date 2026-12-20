@@ -27,6 +27,7 @@ its `data/`.
 ├── b2fixedk.py        -- B2 for fixed k: residues mod 3^j of N(k, m) checked against the Lean bound
 ├── entryshares.py     -- entry shares 93.8 / 3.8 / 2.4%: observed, and a 3-adic hit-probability model
 ├── cmax.py            -- A': the largest c for each k, and O1 / O1' for every n with a bounded number of odd steps (scale + excursion lemma)
+├── cmaxscan.c         -- the scan of cmax.py in C (multithreaded): candidates for B = 10^9 .. 10^11, read by cmax.py --scan-file
 └── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
 ```
 
@@ -197,6 +198,24 @@ mpmath interval arithmetic, and each reach is exact (the next k fails). 10^7 tak
 and the step from the scan's maxima to O1, are proved in `lean/Collatz/Scale.lean`; the excursion
 lemma rests on the computed certificate.
 
+### cmaxscan.c
+
+```sh
+gcc -O3 -march=native -pthread -o cmaxscan ../collatz-tools/cmaxscan.c -lm
+./cmaxscan 10000000000 12 > data/cmax/cmaxscan_10000000000.txt
+py -3 ../collatz-tools/cmax.py --scan-file data/cmax/cmaxscan_10000000000.txt --out data/cmax
+```
+
+The scan part of `cmax.py` in C, for large B. Only odd n are scanned (doubling keeps k and P). A table
+of k and m (uint16) covers odd n < min(B, 10^9), 2 GB; larger n follow their trajectory until it
+drops below the table, in 64-bit arithmetic with a 128-bit fallback when 3x + 1 would overflow. It
+prints only candidates: for each k, every n whose floating-point ln P is within 10^-9 of the best
+(for M_k(B)) and every v in [B/2, B), 3 not dividing v (for M'_j), plus the smallest odd n of each
+(k, m) for k <= 12. `cmax.py --scan-file` then decides every maximum exactly and every bound with
+interval arithmetic, as for its own scan. Checked: identical `cmax.py` output at 10^7 and 10^8, the
+same candidates at 10^8 with a 10^6 table, and k, m against Python for n whose trajectories pass
+2^64 (`./cmaxscan km n ...`). Times with 12 threads: 10^9 20 s, 10^10 92 s, 10^11 17 min.
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
@@ -249,6 +268,10 @@ with k <= 19,403,089, O1' for every n with k <= 5,036 (`--walk-c 0`: 14,028,449 
 for every k <= 50 (k = 3: n* = 17, c <= 53 * 2^(m-7)).
 `cmax.py --max 100000000`: the same M_B; O1 for k <= 194,030,341, O1' for k <= 49,815; M_k exact for
 every k <= 59.
+`cmaxscan 10^9` + `cmax.py --scan-file`: O1 for k <= 1,940,302,730, O1' for k <= 497,469; M_k exact for
+every k <= 82. `cmaxscan 10^10`: O1 for k <= 19,403,026,509, O1' for k <= 4,973,902; M_k exact for
+every k <= 88. `cmaxscan 10^11` (17 min): O1 for k <= 194,030,264,178, O1' for k <= 49,738,108; M_k
+exact for every k <= 105.
 
 ## Lean
 
