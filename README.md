@@ -22,7 +22,7 @@ its `data/`.
 ├── products.py        -- route E: c as a double-base chain, and P(n) = 1 + c/(3^k n) = 2^(m+2)/(3^k n):
 │                         its distribution, how trajectories enter 4, and searches for large P
 ├── c5.py              -- C5: why the C4 error is negative (dead walk values near the top of the word)
-├── c5proof.py         -- C5 proved: the model is the top face of a periodic simplex sum; finite checks
+├── c5proof.py         -- C5 proved: the model is the top face of a periodic simplex sum; finite checks; next term 11/6
 ├── cyclebound.py      -- Hercher's Theorem 27: constant 3/4 -> 0.7230 (certificate), limit 1/(2 ln 2)
 ├── b2fixedk.py        -- B2 for fixed k: residues mod 3^j of N(k, m) checked against the Lean bound
 ├── entryshares.py     -- entry shares 93.8 / 3.8 / 2.4%: observed, and a 3-adic hit-probability model
@@ -142,7 +142,10 @@ k >= 3 (notes section 2.10). The error is a sum over the simplex of a periodic f
 faces of the simplex contribute at order m^(k-2), and only the top face has a non-constant marginal.
 The script verifies the simplex identity against c5.py's DP, does the finite checks the proof
 reduces to (the k = 3 and k = 4 tori, plus k = 5 as a cross-check), and compares the exact error with
-the top-face sum. Exit code 1 if a check fails. About 6 s.
+the top-face sum. Section 4 proves the next term, + (11/6) C(m, k-3)/3^(k-1) for k >= 4: of all pairs of
+face coordinates only (x_1, x_2 - x_1) interacts (all six pairs on the k = 4 torus, the one pair Lemma V
+does not settle on the k = 5 torus), and the two period means are 13/12 (top face) and 3/4 (that
+pair). Exit code 1 if a check fails. About 28 s.
 
 ### cyclebound.py
 
@@ -155,7 +158,8 @@ c = 3/4. The script reproduces his X0 thresholds (3781 and 2836 * 2^60) and prov
 potential-function certificate on a walk in log scale (up ln(3/2) per odd value, down ln 2 per extra
 halving, never below 0), with every rounding in the cycle's favour. The potential is found in floating
 point and then checked in exact integer arithmetic (`verify_exact`: rounded to multiples of 2^-64,
-ln(3/2), ln 2 and e^(-D) from mpmath intervals). The rotation
+ln(3/2), ln 2 and e^(-D) from mpmath intervals). The same check runs in Lean
+(`lean/Collatz/WalkData.lean`, `Walk.lean`), where Theorem 27 with 0.723 is proved for X0 >= 10^6. The rotation
 walk shows 1/(2 ln 2) = 0.72135 is the limit of arguments from the values alone (notes section 2.11).
 Needs mpmath (via cycles.py). About 20 s.
 
@@ -196,7 +200,7 @@ certificate (rebuilt with margin 1/(3B)) gives sum 1/x <= (0.7230 k1 + 0.8110)/B
 which stretches every reach by 1.38. `--walk-c 0` turns it off. Every entry bound is proved with
 mpmath interval arithmetic, and each reach is exact (the next k fails). 10^7 takes about 25 s; 10^8 about 2 min and 400 MB. The scale lemma itself,
 and the step from the scan's maxima to O1, are proved in `lean/Collatz/Scale.lean`; the excursion
-lemma rests on the computed certificate.
+lemma, for B >= 10^6, in `lean/Collatz/Walk.lean` (with the certificate checked by `native_decide`).
 
 ### cmaxscan.c
 
@@ -250,7 +254,8 @@ signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m 
 
 `c5proof.py --k 3 .. 8 --m .. 800`: all checks PASS; G1 = 0 0 -1 -1 5/2 -2 3/2 3/2 1/2 -4 -1/2 -1/2 3
 -3/2 2 -5/2 1 1 (a = 1..18), mean of its running sums -2/3; (E - top) P / m^(k-3) at m = 800: 0, 0.78,
-0.378, 0.126, 0.0315, 0.0063 for k = 3..8.
+0.378, 0.126, 0.0315, 0.0063 for k = 3..8; (P E - E2)/m^(k-4) with E2 = -(2/3) C(m-1, k-2) +
+(11/6) C(m, k-3) at m = 800: 20.3 (k = 4, bounded periodic), 2.24, 0.954, 0.309, 0.075 for k = 4..8.
 
 `cyclebound.py`: X0 >= 3780.385, 2835.2888, 2733.2184, 2726.9714 * 2^60 for c = 1, 3/4, 0.7230,
 1/(2 ln 2); certificate for c = 0.7230 at D = 1e-5 converged after 142 sweeps, exact check VALID, range(h) <=
@@ -276,7 +281,11 @@ exact for every k <= 105.
 ## Lean
 
 `lean/` is a Lake project (`Collatz`, Lean and Mathlib v4.36.0) with machine-checked proofs, no
-`sorry`, using only the standard axioms (`propext`, `Classical.choice`, `Quot.sound`).
+`sorry`, using only the standard axioms (`propext`, `Classical.choice`, `Quot.sound`), with one
+exception: the walk certificate (`WalkCertOK.lean`) is checked by `native_decide`, i.e. by Lean's
+compiled evaluator, which adds the axiom `cert_ok._native.native_decide.ax_1_1` to `thm27`,
+`thm27_cycle`, `thm27_of_verified`, `excursion` and `excursion_Pq`. `walk_cycle` and
+`walk_excursion`, which assume any certificate that passes the check, use only the standard axioms.
 
 | File | Theorem | Notes section |
 |---|---|---|
@@ -298,6 +307,9 @@ exact for every k <= 105.
 | `Collatz/Scale.lean` | `scale`: for n ≥ B > 4 the first value v < B has B ≤ 2v, v is on level L - T and P(n) ≤ (1 + 1/(3B))^k₁ P(v), with 3 ∤ v if k₁ ≥ 1; `O1_of_scan`: if P ≤ M below B and P ≤ M' on [B/2, B) off multiples of 3, then M < 2 and M'(1 + 1/(3B))^K < 2 give O1 for every n with at most K odd steps (the scan itself is `cmax.py`); `P_le_scan_class`, `Mk_exact`, `P_le_of_scan_class`: the per-class form with bounds M_k, M'_j indexed by the number of odd steps, giving the exact M_k and O1′ for bounded k | 2.9 |
 | `Collatz/C6.lean` | `C6`: a value with an odd step before it is not a multiple of 3, so the backward-walk values u_1, ..., u_(k-1) are units mod 3; `C6_entry`: for k ≥ 2 the entry (4^j - 1)/3 has 3 ∤ j; `C6_level2`: for k ≥ 3 the odd value y before it, 3y + 1 = 2^h x, has 3 ∤ y, so 2^h x ≢ 1 (mod 9); `prev_odd`: the step from one odd value to the previous one | 2.8 |
 | `Collatz/Terras.lean` | `terras`, `tvec_surj`: for T(x) = x/2 or (3x + 1)/2 the first m parity bits determine x mod 2^m, and every pattern occurs (Terras 1976); `P8`, `P8_exists`: the same for col, with the word up to its m-th E | 2, 3 |
+| `Collatz/WalkData.lean` | the walk certificate as data: the potential found by floating-point Gauss–Seidel iteration inside Lean (not trusted), rounded to integers at scale 2^64, reward bounds `Ecert` by an integer recursion; `check`, an exact natural-number check of every inequality; `check_sound`: what `check = true` means | 2.11, 2.14 |
+| `Collatz/WalkCertOK.lean` | `cert_ok`: the check passes (`native_decide`, about 2 min; the negative tests, a raised floor, a lowered value, a zero potential and a lowered reward bound, all fail) | 2.11 |
+| `Collatz/Walk.lean` | `walk_cycle`: for any check-passing certificate, a cycle whose members are all ≥ X0 ≥ 10^6 has ∑ X0/y ≤ 0.723 k over its odd members (cells pinned by 0.40546 < ln(3/2) < 0.405466, 0.69314 < ln 2 < 0.69315, e^D ≥ 1 + D + D²/2); `walk_excursion`: a path that stays ≥ B ≥ 10^6 until it drops below B has ∑ B/y ≤ 0.723 k₁ + 0.81094; with the certificate: `thm27` (Hercher's Theorem 27 with 0.723 in place of 3/4), `thm27_cycle` (2^m ≤ 3^k exp(0.723 k/(3 X0))), `thm27_of_verified` (under D2's hypothesis), `excursion`, `excursion_Pq` (P over the excursion ≤ exp((0.723 k₁ + 0.81094)/(3B))) | 2.11, 2.14 |
 | `Collatz/B2k.lean` | `B2_real`: for fixed k, \|#{n ≥ 3 first reaching 4 after k odd and m even steps, n ≡ ρ (mod 3^j)} - W(k, m)/3^(k+j-1)\| < C(m-2, k-1) (C4's proof at modulus 3^(k+j), via `dvd_shift_iff`); B2 for fixed k | 2.13 |
 
 Build (the Mathlib packages under `lean/.lake/packages` are hard links to another local checkout and

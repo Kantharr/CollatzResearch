@@ -42,8 +42,26 @@ So only the top face survives, and summing by parts with S(d) = G1(1) + ... + G1
 mean S = -2/3):
     N(k, m) - W(k, m)/3^(k-1) = -(2/3) C(m - 1, k - 2) / 3^(k-1) + O_k(m^(k-3))      (k >= 3).
 
+THE SECOND ORDER (k >= 4). A character has degree k - 3 in m iff it depends on at most two face
+coordinates (k - 2 equal z_i). Single faces other than the top contribute nothing at any order (their
+coefficients vanish), so the order-m^(k-3) part is the rest of the top sum plus, for each PAIR of
+face coordinates, the simplex sum of its interaction E[F | phi, psi] - E[F | phi] - E[F | psi] + mean.
+ - (x_1, x_2 - x_1): E[F | a, delta] = Phi(a mod 54, delta mod 6), the same for every k >= 4 (the rest
+   of g is uniform on valuation exactly 3); H = Phi - G1(a) is not zero. Pinning x_1 and x_2 leaves
+   C(m - a - delta, k - 3) points, so this pair gives sum_(a, delta >= 1) H(a, delta) C(m - a - delta, k - 3).
+ - Every other pair leaves x_2 (or, for pairs with x_2 - x_1, x_3) free, so Lemma V makes its
+   interaction zero, except (x_2 - x_1, x_3 - x_2), whose marginal is the same function for every
+   k >= 5 (the rest uniform on valuation 4): it is identically 0 (checked on the k = 5 torus). For
+   k = 4 all six pairs are checked on its torus: only (x_1, x_2 - x_1) interacts.
+ - The two sums are quasi-polynomials of degree k - 3 whose leading coefficients are period means:
+   13/12 for the top (mean of the running sums of S + 2/3) and 3/4 for the pair (mean of the
+   running sums of h(s) = sum over a + delta = s of H(a, delta), which is periodic mod 54).
+Hence, for every k >= 4,
+    3^(k-1) (N - W/3^(k-1)) = -(2/3) C(m - 1, k - 2) + (11/6) C(m, k - 3) + O_k(m^(k-4)).
+
 This script checks the simplex identity against c5.py's exact DP, does the finite checks above with
-exact fractions, and compares the exact error with the top-face sum and with -(2/3) C(m - 1, k - 2).
+exact fractions, and compares the exact error with the top-face sum, with -(2/3) C(m - 1, k - 2), and
+with the second-order formula.
 
     py -3 c5proof.py --k 3 4 5 6 7 8 --m 50 100 200 400 800 --out ../CollatzResearch/data/c5
 """
@@ -232,6 +250,80 @@ def main(argv: list[str]) -> int:
             resid = (err - top) * P / Fraction(m) ** (k - 3)
             out(f"{k:>3} {m:>5} {float(err):>16.3f} {float(top):>16.3f} {float(resid):>18.4f}"
                 f" {float(err / lead):>9.4f}")
+    out()
+
+    out("4. Second order (k >= 4): pair interactions of face coordinates")
+    T5 = Torus(5)
+    Phi4 = {(x, dl): T4.EF(x, V4, 9 * T4.p2[(x + dl) % T4.L] % T4.M) for x in range(T4.L) for dl in range(T4.L)}
+    check("k = 4: E[F | x_1, x_2 - x_1] depends on delta mod 6",
+          all(Phi4[(x, dl)] == Phi4[(x, dl % 6)] for x in range(T4.L) for dl in range(T4.L)))
+    V5 = T5.law(range(3, 5))
+    check("k = 5: the same table (a mod 54, delta mod 6)",
+          all(T5.EF(x, V5, 9 * T5.p2[(x + dl) % T5.L] % T5.M) == Phi4[(x % 54, dl)]
+              for x in range(T5.L) for dl in range(6)))
+    H = [[Phi4[(x, dl)] - G1[x % 18] for dl in range(6)] for x in range(54)]
+    check("H = Phi - G1 has zero sums over delta and over a, and is not zero",
+          all(sum(H[x]) == 0 for x in range(54)) and all(sum(H[x][dl] for x in range(54)) == 0 for dl in range(6))
+          and any(v != 0 for row in H for v in row))
+    names = ["x_1", "x_2 - x_1", "x_3 - x_2", "x_3"]
+    pairs = list(itertools.combinations(range(4), 2))
+    sums: dict = {pq: {} for pq in pairs}
+    for x1 in range(T4.L):
+        for x2 in range(T4.L):
+            for x3 in range(T4.L):
+                f = T4.F_at((x1, x2, x3))
+                c = (x1, (x2 - x1) % T4.L, (x3 - x2) % T4.L, x3)
+                for (i, j) in pairs:
+                    key = (c[i], c[j])
+                    sums[(i, j)][key] = sums[(i, j)].get(key, 0) + f
+    for (i, j) in pairs:
+        E = sums[(i, j)]
+        Ei = {u: sum(E[(u, v)] for v in range(T4.L)) for u in range(T4.L)}
+        Ej = {v: sum(E[(u, v)] for u in range(T4.L)) for v in range(T4.L)}
+        nz = any(T4.L * E[(u, v)] - Ei[u] - Ej[v] != 0 for u in range(T4.L) for v in range(T4.L))
+        want = (i, j) == (0, 1)
+        check(f"k = 4, pair ({names[i]}, {names[j]}): interaction {'nonzero' if nz else 'zero'}", nz == want)
+    V45 = T5.law([4])
+    zero = True
+    for d1 in range(T5.L):
+        for d2 in range(T5.L):
+            u = (1 + 3 * T5.p2[d1] + 9 * T5.p2[(d1 + d2) % T5.L]) % T5.M
+            tot = sum((pv * T5.F(x, 4 - 3 * T5.p2[x] * u - v) for x in range(T5.L) for v, pv in V45.items()),
+                      Fraction(0))
+            if tot != 0:
+                zero = False
+                break
+        if not zero:
+            break
+    check("k >= 5 (k = 5 torus), pair (x_2 - x_1, x_3 - x_2): marginal identically 0", zero)
+    U, acc = [], Fraction(0)
+    for v in S:
+        acc += v + Fraction(2, 3)
+        U.append(acc)
+    check(f"top: running sums of S + 2/3 have period 18 and mean {sum(U) / 18}",
+          U[-1] == 0 and sum(U) / 18 == Fraction(13, 12))
+    hs = [Fraction(0)] * (54 * 4 + 1)
+    for s_ in range(2, len(hs)):
+        hs[s_] = sum(H[x % 54][(s_ - x) % 6] for x in range(1, s_))
+    Hc, acc = [], Fraction(0)
+    for v in hs:
+        acc += v
+        Hc.append(acc)
+    check(f"pair: h(s) periodic mod 54 from s = 2, running sums periodic with mean {sum(Hc[54:108]) / 54}",
+          all(hs[t] == hs[t + 54] for t in range(2, len(hs) - 54)) and
+          all(Hc[t] == Hc[t + 54] for t in range(54, len(hs) - 54)) and sum(Hc[54:108]) / 54 == Fraction(3, 4))
+    out("   E2 = -(2/3) C(m-1, k-2) + (11/6) C(m, k-3); (P E - E2) / m^(k-4) stays bounded:")
+    out(f"{'k':>3} {'m':>5} {'(P E - E2)/m^(k-4)':>20}")
+    for k in a.k:
+        if k < 4:
+            continue
+        P = 3 ** (k - 1)
+        for m in a.m:
+            if m < k + 1:
+                continue
+            _, _, err = exact_error(k, m)
+            e2 = Fraction(-2, 3) * comb(m - 1, k - 2) + Fraction(11, 6) * comb(m, k - 3)
+            out(f"{k:>3} {m:>5} {float((err * P - e2) / Fraction(m) ** (k - 4)):>20.4f}")
     out()
     out("all checks " + ("PASS" if ok_all else "FAIL"))
     out(f"time {time.time() - t0:.1f} s")
