@@ -152,7 +152,9 @@ py -3 ../collatz-tools/cyclebound.py --out data/cycles
 Hercher's Theorem 27 bounds sum T(n_i) (sum of 1/x over the odd members of a cycle) by c K/X0 with
 c = 3/4. The script reproduces his X0 thresholds (3781 and 2836 * 2^60) and proves c = 0.7230 by a
 potential-function certificate on a walk in log scale (up ln(3/2) per odd value, down ln 2 per extra
-halving, never below 0), checked cell by cell with every rounding in the cycle's favour. The rotation
+halving, never below 0), with every rounding in the cycle's favour. The potential is found in floating
+point and then checked in exact integer arithmetic (`verify_exact`: rounded to multiples of 2^-64,
+ln(3/2), ln 2 and e^(-D) from mpmath intervals). The rotation
 walk shows 1/(2 ln 2) = 0.72135 is the limit of arguments from the values alone (notes section 2.11).
 Needs mpmath (via cycles.py). About 20 s.
 
@@ -232,7 +234,8 @@ signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m 
 0.378, 0.126, 0.0315, 0.0063 for k = 3..8.
 
 `cyclebound.py`: X0 >= 3780.385, 2835.2888, 2733.2184, 2726.9714 * 2^60 for c = 1, 3/4, 0.7230,
-1/(2 ln 2); certificate for c = 0.7230 at D = 1e-5 VALID after 142 sweeps; rotation average 0.721348.
+1/(2 ln 2); certificate for c = 0.7230 at D = 1e-5 converged after 142 sweeps, exact check VALID, range(h) <=
+0.810931780072; rotation average 0.721348.
 
 `b2fixedk.py --depth 52`: 650 pairs, 0 violations, max ratio 0.988 at (k, m, j, rho) = (2, 3, 3, 3);
 level-52 deviations 0.0008 / 0.0076 / 0.0119 mod 3 / 9 / 27.

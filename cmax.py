@@ -21,8 +21,8 @@ M'_j = max { P(v) : B/2 <= v < B, 3 does not divide v, k(v) = j }:
 
 EXCURSION LEMMA (notes 2.14). The part of the trajectory before v is a walk in w = ln(x/B) >= 0: up
 ln(3/2) + delta (0 <= delta <= 1/(3B)) per odd value, down ln 2 per halving, until it drops below B.
-The potential certificate of cyclebound.py (section 2.11), rerun with the margin 1/(3B), telescopes
-along it: sum over those odd x of 1/x <= (c k1 + R)/B with c = 0.7230 and R = range(h). So
+The potential certificate of cyclebound.py (section 2.11), rerun with the margin 1/(3B) and checked
+in exact integer arithmetic (verify_exact), telescopes along it: sum over those odd x of 1/x <= (c k1 + R)/B with c = 0.7230 and R = range(h). So
     P(n) <= P(v) exp(g(k1)),   g(k1) = min(k1 ln(1 + 1/(3B)), (c k1 + R)/(3B)),   k1 = k(n) - k(v),
 which stretches every reach below by about 1/c = 1.38 (1/(2 ln 2) = 1.386 is the limit of the method).
 
@@ -152,12 +152,16 @@ def main(argv: list[str]) -> int:
     fm = mp.log1p(mp.mpf(1) / (3 * B))
     wc = wR = None
     if a.walk_c > 0:
-        from cyclebound import certificate
-        ok, sweeps, rng = certificate(a.walk_c, a.walk_D, eps=1 / (3 * B) + 1e-12)
+        from cyclebound import certificate, verify_exact
+        ok, sweeps, rng, h = certificate(a.walk_c, a.walk_D, eps=1 / (3 * B) + 1e-12, boost=1e-9,
+                                         return_h=True)
         if ok:
-            wc, wR = a.walk_c, rng + 1e-6
-            out(f"excursion lemma: certificate for c = {wc} with margin 1/(3B) VALID ({sweeps} sweeps),"
-                f" R = range(h) + 1e-6 = {wR:.6f}")
+            ok, Rx, why = verify_exact(h, Fraction(str(a.walk_c)), Fraction(str(a.walk_D)), Fraction(3),
+                                       Fraction(1, 3 * B))
+        if ok:
+            wc, wR = a.walk_c, float(Rx) + 1e-6
+            out(f"excursion lemma: certificate for c = {wc} with margin 1/(3B) VALID ({sweeps} sweeps,"
+                f" checked in exact arithmetic), R = range(h) + 1e-6 = {wR:.6f}")
         else:
             out(f"excursion lemma: certificate for c = {a.walk_c} NOT valid; plain scale lemma only")
 

@@ -18,8 +18,10 @@ UPPER BOUND (certificate). A potential h with
     h(w) >= e^(-w) - c + h(w + a)   (w >= 0),        h(w) >= h(w - b)   (w >= b),
 telescopes around any cycle to sum T(n_i) <= c K / X0. The script builds h as a step function on
 cells of width D (rewards at the left end of a cell, destinations over every cell the step can reach,
-with a margin for the true local minima being up to 1/X0 above the nominal ones) and checks the
-inequalities cell by cell. It succeeds for c = 0.7230 with D = 1e-5: Theorem 27 holds with 0.7230.
+with a margin for the true local minima being up to 1/X0 above the nominal ones). It is found in
+floating point, then rounded to multiples of 2^-64 and every inequality is checked in exact integer
+arithmetic (verify_exact: ln(3/2), ln 2 and e^(-D) from mpmath intervals, rewards rounded up). It
+succeeds for c = 0.7230 with D = 1e-5: Theorem 27 holds with 0.7230.
 
 LOWER BOUND (the limit of the method). The greedy walk -- down whenever the height is >= b, else up --
 is a rotation by a on [0, a + b), its up-steps are uniform on [0, b), and their average is
@@ -39,6 +41,7 @@ import math
 import os
 import sys
 import time
+from fractions import Fraction
 
 import mpmath as mp
 
@@ -48,8 +51,12 @@ A = math.log(1.5)
 B = math.log(2.0)
 
 
-def certificate(c: float, D: float, U: float = 3.0, max_sweeps: int = 100000, eps: float = 1e-12):
-    """(valid, sweeps, range of h) for the potential certificate at constant c, cell width D."""
+def certificate(c: float, D: float, U: float = 3.0, max_sweeps: int = 100000, eps: float = 1e-12,
+                boost: float = 0.0, return_h: bool = False):
+    """(valid, sweeps, range of h) for the potential certificate at constant c, cell width D.
+
+    Floating point. boost is added to every reward (a stricter problem, leaving room for the exact
+    check in verify_exact); with return_h the potential itself is returned as a fourth item."""
     n = int(round(U / D))  # cells 0..n-1 = [jD, (j+1)D), cell n = [U, inf)
 
     def cell(x: float) -> int:
@@ -62,7 +69,7 @@ def certificate(c: float, D: float, U: float = 3.0, max_sweeps: int = 100000, ep
     for j in range(n + 1):
         lo = j * D
         hi = (j + 1) * D if j < n else math.inf
-        ur.append(math.exp(-lo) * (1 + 1e-12) - c)
+        ur.append(math.exp(-lo) * (1 + 1e-12) + boost - c)
         if j < n:
             u0.append(cell(lo + A - eps)); u1.append(cell(hi + A + eps))
         else:
@@ -106,7 +113,72 @@ def certificate(c: float, D: float, U: float = 3.0, max_sweeps: int = 100000, ep
             if d0[j] >= 0 and h[j] + 1e-12 < max(h[d0[j]:d1[j] + 1]):
                 ok = False
                 break
+    if return_h:
+        return ok, sweeps, max(h) - min(h), h
     return ok, sweeps, max(h) - min(h)
+
+
+def _frac(x) -> Fraction:
+    """An mpf (an endpoint of an mpmath interval) as an exact Fraction."""
+    man, e = mp.mpf(x).man_exp
+    return Fraction(man) * Fraction(2) ** e if e >= 0 else Fraction(man, 2 ** (-e))
+
+
+def verify_exact(h: list[float], c: Fraction, D: Fraction, U: Fraction, eps: Fraction, S: int = 64):
+    """Check the potential certificate in exact integer arithmetic. Returns (ok, range bound, why).
+
+    h (from certificate(..., return_h=True)) is rounded to integers H at scale 2^S and every
+    inequality is checked exactly:
+      up:   H[j] - max H[u0..u1] >= E_j - c 2^S, E_j >= e^(-jD) 2^S (cell n: e^(-U) 2^S);
+            u0..u1 = all cells meeting [lo + a, hi + a + eps), a = ln(3/2) in a rigorous interval;
+      down: H[j] >= max H[d0..d1] for every cell meeting [b, inf), d0..d1 = all cells meeting
+            [lo - b, hi - b), b = ln 2 in a rigorous interval.
+    The upper bounds E_j come from an mpmath interval for e^(-D) and the recursion
+    E_j = ceil(E_(j-1) Q / 2^S), Q >= e^(-D) 2^S, which only rounds up. The range bound is
+    (max H - min H) / 2^S, exact for the rounded potential that was checked."""
+    n = U / D
+    if n.denominator != 1:
+        return False, None, "U/D not an integer"
+    n = int(n)
+    if len(h) != n + 1:
+        return False, None, "potential has the wrong length"
+    iv = mp.iv
+    old = iv.dps
+    iv.dps = 50
+    try:
+        Ai = iv.log(iv.mpf(3) / 2)
+        Bi = iv.log(iv.mpf(2))
+        Ei = iv.exp(-iv.mpf(D.numerator) / D.denominator)
+        A_lo, A_hi = _frac(Ai.a), _frac(Ai.b)
+        B_lo, B_hi = _frac(Bi.a), _frac(Bi.b)
+        Q = math.ceil(_frac(Ei.b) * 2 ** S)
+    finally:
+        iv.dps = old
+    one = 1 << S
+    H = [int(round(x * one)) for x in h]
+    # Offsets: cell(x) = floor(x / D), and with lo = jD, floor((lo + t)/D) = j + floor(t/D).
+    up0 = math.floor(A_lo / D)
+    up1 = 1 + math.floor((A_hi + eps) / D)
+    dn0 = math.floor(-B_hi / D)
+    dn1 = 1 + math.floor(-B_lo / D)
+    p, q = c.numerator, c.denominator
+    E = one
+    for j in range(n + 1):
+        if j:
+            E = -(-(E * Q) // one)
+        if j < n:
+            a0, a1 = min(n, j + up0), min(n, j + up1)
+        else:
+            a0 = a1 = n
+        M = max(H[a0:a1 + 1])
+        if q * (H[j] - M) < q * E - p * one:
+            return False, None, f"up inequality fails at cell {j}"
+        if j == n or (j + 1) * D > B_lo:
+            b0 = max(0, j + dn0)
+            b1 = n if j == n else min(n, j + dn1)
+            if H[j] < max(H[b0:b1 + 1]):
+                return False, None, f"down inequality fails at cell {j}"
+    return True, Fraction(max(H) - min(H), one), "all inequalities hold exactly"
 
 
 def rotation_average(steps: int = 2_000_000) -> float:
@@ -154,8 +226,15 @@ def main(argv: list[str]) -> int:
     out("  (Hercher Remark 28: 3781 and 2836 * 2^60; Corollary 29, with residue classes: 1536 * 2^60.)")
     out()
     out(f"Certificate for c = {a.c}, cell width D = {a.D} (potential h on [0, 3) plus a tail):")
-    ok, sweeps, rng = certificate(a.c, a.D)
-    out(f"  {'VALID' if ok else 'NOT VALID'} after {sweeps} sweeps, range(h) = {rng:.5f}")
+    ok, sweeps, rng, h = certificate(a.c, a.D, boost=1e-9, return_h=True)
+    out(f"  floating point (rewards raised by 1e-9): {'converged' if ok else 'NOT converged'} after"
+        f" {sweeps} sweeps, range(h) = {rng:.5f}")
+    if ok:
+        ok, R, why = verify_exact(h, Fraction(str(a.c)), Fraction(str(a.D)), Fraction(3), Fraction(1, 10 ** 12))
+        out(f"  exact check (h rounded to multiples of 2^-64, integers only): {'VALID' if ok else 'NOT VALID'}"
+            f" -- {why}")
+        if ok:
+            out(f"  range(h) <= {mp.nstr(mp.mpf(R.numerator) / R.denominator, 12)}")
     for c, D in [(0.75, 1e-3), (0.73, 2e-4)]:
         ok2, s2, r2 = certificate(c, D)
         out(f"  (c = {c}, D = {D}: {'VALID' if ok2 else 'NOT VALID'} after {s2} sweeps)")
