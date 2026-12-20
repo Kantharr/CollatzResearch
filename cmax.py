@@ -19,8 +19,16 @@ M'_j = max { P(v) : B/2 <= v < B, 3 does not divide v, k(v) = j }:
     where M_k(B) = max { P(n) : n < B, k(n) = k } is attained. In particular P(n) < 2 (O1) for every
     n with k(n) <= K_O1 = floor(ln(2/M_B) / ln(1 + 1/(3B))).
 
+EXCURSION LEMMA (notes 2.14). The part of the trajectory before v is a walk in w = ln(x/B) >= 0: up
+ln(3/2) + delta (0 <= delta <= 1/(3B)) per odd value, down ln 2 per halving, until it drops below B.
+The potential certificate of cyclebound.py (section 2.11), rerun with the margin 1/(3B), telescopes
+along it: sum over those odd x of 1/x <= (c k1 + R)/B with c = 0.7230 and R = range(h). So
+    P(n) <= P(v) exp(g(k1)),   g(k1) = min(k1 ln(1 + 1/(3B)), (c k1 + R)/(3B)),   k1 = k(n) - k(v),
+which stretches every reach below by about 1/c = 1.38 (1/(2 ln 2) = 1.386 is the limit of the method).
+
 This script scans n < B, finds M_k(B), M'_j, U_k and K_O1 (the maxima are confirmed exactly with
-integers), and lists the exact c_max(k, m) for small k against A1's bound.
+integers, the binding entry bounds with 50-digit arithmetic), and lists the exact c_max(k, m) for
+small k against A1's bound.
 
     py -3 cmax.py --max 10000000 --out ../CollatzResearch/data/cmax
 """
@@ -82,6 +90,9 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--max", type=int, default=10_000_000, help="B: scan 3 <= n < B")
     ap.add_argument("--cmax-k", type=int, default=12, help="list exact c_max(k, m) for k <= this")
+    ap.add_argument("--walk-c", type=float, default=0.7230,
+                    help="excursion-lemma constant (0 = plain scale lemma only; default 0.7230)")
+    ap.add_argument("--walk-D", type=float, default=1e-5, help="cell width of the certificate (default 1e-5)")
     ap.add_argument("--out", default=None)
     a = ap.parse_args(argv)
     B = a.max
@@ -136,32 +147,68 @@ def main(argv: list[str]) -> int:
     out(f"M_B = max P(n), n < B: {float(MB):.10f} at n = {MB_n} (k = {MB_k}),"
         f" exactly 2^{M[MB_n] + 2} / (3^{MB_k} * {MB_n})")
     f = math.log1p(1 / (3 * B))
-    R = Fraction(3 * B + 1, 3 * B)
+    import mpmath as mp
+    mp.mp.dps = 50
+    fm = mp.log1p(mp.mpf(1) / (3 * B))
+    wc = wR = None
+    if a.walk_c > 0:
+        from cyclebound import certificate
+        ok, sweeps, rng = certificate(a.walk_c, a.walk_D, eps=1 / (3 * B) + 1e-12)
+        if ok:
+            wc, wR = a.walk_c, rng + 1e-6
+            out(f"excursion lemma: certificate for c = {wc} with margin 1/(3B) VALID ({sweeps} sweeps),"
+                f" R = range(h) + 1e-6 = {wR:.6f}")
+        else:
+            out(f"excursion lemma: certificate for c = {a.walk_c} NOT valid; plain scale lemma only")
+
+    def gain(k1: int) -> float:
+        g = k1 * f
+        if wc is not None:
+            g = min(g, (wc * k1 + wR) / (3 * B))
+        return g
+
+    def gain_mp(k1: int):
+        g = k1 * fm
+        if wc is not None:
+            g = min(g, (mp.mpf(str(wc)) * k1 + mp.mpf(str(wR))) / (3 * B))
+        return g
     js = sorted(Mtop)
     jmax = max(js, key=lambda j: Mtop[j])
     out(f"M'_j: entry values v in [B/2, B), not multiples of 3; largest M'_j = {float(Mtop[jmax]):.10f}"
         f" (j = {jmax}; 993 = 3 * 331 is excluded)")
-    out("scale lemma: every n with k odd steps has P(n) <= max(M_k(B), max_(j < k) M'_j (1 + 1/(3B))^(k - j)).")
+    out("scale lemma: every n with k odd steps has P(n) <= max(M_k(B), max_(j < k) M'_j exp(g(k - j))).")
 
     def K_for(target: Fraction) -> tuple[int, int]:
-        """Largest K with M'_j (1 + 1/(3B))^(K - j) <= target for every j (float, then 1 step of margin)."""
+        """Float estimate of the largest K with ln M'_j + g(K - j) <= ln target for every j."""
         best = None
         for j in js:
-            Kj = j + math.floor(math.log(float(target) / float(Mtop[j])) / f)
+            room = math.log(float(target) / float(Mtop[j]))
+            Kj = j + math.floor(room / f)
+            if wc is not None:
+                Kj = max(Kj, j + math.floor((3 * B * room - wR) / wc))
             if best is None or Kj < best[0]:
                 best = (Kj, j)
-        return best[0] - 1, best[1]
+        return best[0] + 1, best[1]
+
+    def confirm(target: Fraction, K: int) -> bool:
+        """50-digit check of ln M'_j + g(K - j) <= ln target for every j < K."""
+        lt = mp.log(mp.mpf(target.numerator) / target.denominator)
+        return all(mp.log(mp.mpf(Mtop[j].numerator) / Mtop[j].denominator) + gain_mp(K - j) <= lt
+                   for j in js if j < K)
 
     K1p, j1p = K_for(MB)
-    # exact confirmation of the binding constraint (the power is small enough for exact arithmetic)
-    if K1p - j1p <= 200000:
-        assert Mtop[j1p] * R ** (K1p - j1p) <= MB
+    while not confirm(MB, K1p):
+        K1p -= 1
     out(f"  O1' (P(n) <= P({MB_n}) = {float(MB):.10f}) holds for every n with k(n) <= {K1p:,}"
-        f" (binding entry class j = {j1p}; checked exactly)")
+        f" (binding entry class j = {j1p}; checked to 50 digits)")
     K1, j1 = K_for(Fraction(2))
+    while not confirm(Fraction(2), K1):
+        K1 -= 1
     out(f"  O1 (P(n) < 2, i.e. c < 2^(m+1) for every real word) holds for every n with k(n) <= {K1:,}")
     for target in (Fraction(13, 10), Fraction(3, 2)):
         Kt, _ = K_for(target)
+        while not confirm(target, Kt):
+            Kt -= 1
         out(f"  P(n) <= {float(target)} for every n with k(n) <= {Kt:,}")
     out()
     # exact M_k for every k where the entry bound stays below M_k(B)
@@ -180,10 +227,11 @@ def main(argv: list[str]) -> int:
         for j in js:
             if j >= k:
                 break
-            lhs = math.log(float(Mtop[j])) + (k - j) * f
+            lhs = math.log(float(Mtop[j])) + gain(k - j)
             if lhs < lnL - 1e-12:
                 continue
-            if lhs > lnL + 1e-12 or Mtop[j] * R ** (k - j) >= L:
+            if lhs > lnL + 1e-12 or (mp.log(mp.mpf(Mtop[j].numerator) / Mtop[j].denominator) + gain_mp(k - j)
+                                     >= mp.log(mp.mpf(L.numerator) / L.denominator)):
                 ok = False
                 break
         if ok:

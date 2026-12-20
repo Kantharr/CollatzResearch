@@ -26,7 +26,7 @@ its `data/`.
 ├── cyclebound.py      -- Hercher's Theorem 27: constant 3/4 -> 0.7230 (certificate), limit 1/(2 ln 2)
 ├── b2fixedk.py        -- B2 for fixed k: residues mod 3^j of N(k, m) checked against the Lean bound
 ├── entryshares.py     -- entry shares 93.8 / 3.8 / 2.4%: observed, and a 3-adic hit-probability model
-├── cmax.py            -- A': the largest c for each k, and O1 / O1' for every n with a bounded number of odd steps
+├── cmax.py            -- A': the largest c for each k, and O1 / O1' for every n with a bounded number of odd steps (scale + excursion lemma)
 └── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
 ```
 
@@ -187,9 +187,13 @@ Scans 3 <= n < B and uses the scale lemma: a trajectory from n >= B first drops 
 [B/2, B), with every earlier odd value >= B, so P(n) <= P(v) (1 + 1/(3B))^(k(n) - k(v)). It reports the
 exact maximum M_k of P over all n with k odd steps wherever the bound pins it, the sharp bound
 c <= (1 - 1/M_k) 2^(m+2), and the number of odd steps up to which O1 (P < 2) and O1' (P <= P(993))
-hold for every n. The maxima are confirmed exactly in integers. 10^7 takes about 10 s; 10^8 about
-100 s and 400 MB. The lemma itself, and the step from the scan's maxima to O1, are proved in
-`lean/Collatz/Scale.lean`.
+hold for every n. The maxima are confirmed exactly in integers. By default it also applies the
+excursion lemma (notes 2.14): the trajectory above B is the walk of `cyclebound.py`, whose potential
+certificate (rebuilt with margin 1/(3B)) gives sum 1/x <= (0.7230 k1 + 0.8110)/B over those odd values,
+which stretches every reach by 1.38. `--walk-c 0` turns it off. The binding entry bounds are checked
+to 50 digits (mpmath). 10^7 takes about 25 s; 10^8 about 2 min and 400 MB. The scale lemma itself,
+and the step from the scan's maxima to O1, are proved in `lean/Collatz/Scale.lean`; the excursion
+lemma rests on the computed certificate.
 
 ## Expected output
 
@@ -237,9 +241,10 @@ level-52 deviations 0.0008 / 0.0076 / 0.0119 mod 3 / 9 / 27.
 1.0000000000, exact mod 9 means 0, 8/7, 16/7, 0, 11/7, 4/7, 0, 2/7, 22/7 (power iteration within
 9e-16); predicted 93.5770, 2.4942, 3.8618%.
 
-`cmax.py --max 10000000`: M_B = P(993) = 1.2531421444; O1 for every n with k <= 14,028,448, O1' for
-every n with k <= 3,655; M_k exact for every k <= 50 (k = 3: n* = 17, c <= 53 * 2^(m-7)).
-`cmax.py --max 100000000`: the same M_B; O1 for k <= 140,283,957, O1' for k <= 36,036; M_k exact for
+`cmax.py --max 10000000`: M_B = P(993) = 1.2531421444; certificate VALID, R = 0.810933; O1 for every n
+with k <= 19,403,089, O1' for every n with k <= 5,036 (`--walk-c 0`: 14,028,449 and 3,656); M_k exact
+for every k <= 50 (k = 3: n* = 17, c <= 53 * 2^(m-7)).
+`cmax.py --max 100000000`: the same M_B; O1 for k <= 194,030,341, O1' for k <= 49,815; M_k exact for
 every k <= 59.
 
 ## Lean
