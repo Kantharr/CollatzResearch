@@ -283,24 +283,27 @@ exact for every k <= 105.
 `lean/` is a Lake project (`Collatz`, Lean and Mathlib v4.36.0) with machine-checked proofs, no
 `sorry`, using only the standard axioms (`propext`, `Classical.choice`, `Quot.sound`). This includes
 the walk certificate, whose 300,001 potential values and reward bounds are checked by the kernel
-itself (`decide +kernel` in `WalkCertOK.lean`, no `native_decide`).
+itself (`decide +kernel` in `WalkCertOK.lean`, one small check per window of 500 cells, no
+`native_decide`).
 
 Checks run on 2026-12-20 (Lean 4.36.0):
-- `#print axioms` over all 302 theorems: only the three standard axioms; no `axiom` declarations.
+- `#print axioms` over all 906 theorems (601 of them the certificate windows): only the three
+  standard axioms; no `axiom` declarations.
 - `leanchecker` (the kernel replaying each module's declarations from the `.olean` files): every
   module passes.
 - The headline statements were printed with every numeral and coercion typed (`1/X0` is rational,
   not truncating division).
 - The excursion hypotheses are satisfiable (x = B = 1000001, T = 3), so the lemma is not vacuous.
 - Tampered certificates (a raised floor, a lowered value, a zero potential, a lowered or wrong
-  reward bound, a dropped value, a raised tail value) each fail at least one part of the check.
-- `lake check --paranoid` on a `leanexport` export of all 302 theorems with their dependencies
-  (run with `--inadvisably-no-sandbox`, since the sandbox needs Linux or macOS): Lean's default and
-  paranoid kernels accept everything. The four independent checkers (lean4lean, nanoda, con-leche,
-  con-ron) accept the 285 theorems that do not rest on the walk certificate (28,484 declarations
-  with their Mathlib dependencies); on the certificate's kernel computations (lists of 300,001
-  values in one proof) they stop at their resource limits (timeout, stack overflow, fuel) instead
-  of reporting an error.
+  reward bound, a dropped value, a raised tail value) each fail at least one of the 601 window
+  tests (between 1 and 278 of them); the genuine certificate passes all 601.
+- `lake check --paranoid` on a `leanexport` export of all 906 theorems with their dependencies
+  (242 MB, 29,788 declarations; run with `--inadvisably-no-sandbox`, since the sandbox needs Linux
+  or macOS): all six checkers accept everything, i.e. Lean's default and paranoid kernels and the
+  four independent ones (lean4lean, nanoda, con-leche, con-ron), certificate included; axioms
+  propext, Quot.sound, Classical.choice (about 70 min). Before the certificate was split into
+  windows, the four independent checkers stopped at their resource limits (timeout, stack
+  overflow, fuel) on its whole-list computations.
 
 | File | Theorem | Notes section |
 |---|---|---|
@@ -323,8 +326,9 @@ Checks run on 2026-12-20 (Lean 4.36.0):
 | `Collatz/Scale.lean` | `scale`: for n ≥ B > 4 the first value v < B has B ≤ 2v, v is on level L - T and P(n) ≤ (1 + 1/(3B))^k₁ P(v), with 3 ∤ v if k₁ ≥ 1; `O1_of_scan`: if P ≤ M below B and P ≤ M' on [B/2, B) off multiples of 3, then M < 2 and M'(1 + 1/(3B))^K < 2 give O1 for every n with at most K odd steps (the scan itself is `cmax.py`); `P_le_scan_class`, `Mk_exact`, `P_le_of_scan_class`: the per-class form with bounds M_k, M'_j indexed by the number of odd steps, giving the exact M_k and O1′ for bounded k | 2.9 |
 | `Collatz/C6.lean` | `C6`: a value with an odd step before it is not a multiple of 3, so the backward-walk values u_1, ..., u_(k-1) are units mod 3; `C6_entry`: for k ≥ 2 the entry (4^j - 1)/3 has 3 ∤ j; `C6_level2`: for k ≥ 3 the odd value y before it, 3y + 1 = 2^h x, has 3 ∤ y, so 2^h x ≢ 1 (mod 9); `prev_odd`: the step from one odd value to the previous one | 2.8 |
 | `Collatz/Terras.lean` | `terras`, `tvec_surj`: for T(x) = x/2 or (3x + 1)/2 the first m parity bits determine x mod 2^m, and every pattern occurs (Terras 1976); `P8`, `P8_exists`: the same for col, with the word up to its m-th E | 2, 3 |
-| `Collatz/WalkData.lean` | the walk certificate: `Valid H E lo`, the inequalities a certificate must satisfy; the potential found by floating-point Gauss–Seidel iteration inside Lean (`Hcert`, not trusted), rounded to integers at scale 2^64; the check as eleven Boolean parts, each a few linear passes over the lists of values; `valid_of_parts`: together they give `Valid` | 2.11, 2.14 |
-| `Collatz/WalkCertOK.lean` | `cert_valid`: the certificate is valid. `#emit_cert` evaluates `Hcert` and the reward bounds at elaboration time and adds them as data; each part is proved by `decide +kernel` (about 10 min and up to 21 GB of memory, the slowest module) | 2.11 |
+| `Collatz/WalkData.lean` | the walk certificate: `Valid H E lo`, the inequalities a certificate must satisfy; the potential found by floating-point Gauss–Seidel iteration inside Lean (`Hcert`, not trusted), rounded to integers at scale 2^64 | 2.11, 2.14 |
+| `Collatz/WalkWin.lean` | the check split into windows: the certificate as 601 chunks of 500 cells (`chunkCell`), one Boolean test `winOK c` per chunk reading that chunk and the chunks an up-step (81 ahead), a down-step (138 ahead) or the reward recursion (1 ahead) reaches, plus lengths, ranges and the tail cell; `valid_of_windows`: if every window passes, the certificate is `Valid` | 2.11 |
+| `Collatz/WalkCertOK.lean` | `cert_valid`: the certificate is valid. `#emit_cert` evaluates `Hcert` and the reward bounds at elaboration time and adds them as data (601 chunks of 500); `#check_windows` proves `win_0` ... `win_600` (`winOK` for each chunk) by `decide +kernel` and chains them into `all_win`; `valid_of_windows` gives `cert_valid` (about 13 min and 4 GB, the slowest module) | 2.11 |
 | `Collatz/Walk.lean` | `walk_cycle`: for any check-passing certificate, a cycle whose members are all ≥ X0 ≥ 10^6 has ∑ X0/y ≤ 0.723 k over its odd members (cells pinned by 0.40546 < ln(3/2) < 0.405466, 0.69314 < ln 2 < 0.69315, e^D ≥ 1 + D + D²/2); `walk_excursion`: a path that stays ≥ B ≥ 10^6 until it drops below B has ∑ B/y ≤ 0.723 k₁ + 0.81094; with the certificate: `thm27` (Hercher's Theorem 27 with 0.723 in place of 3/4), `thm27_cycle` (2^m ≤ 3^k exp(0.723 k/(3 X0))), `thm27_of_verified` (under D2's hypothesis), `excursion`, `excursion_Pq` (P over the excursion ≤ exp((0.723 k₁ + 0.81094)/(3B))) | 2.11, 2.14 |
 | `Collatz/B2k.lean` | `B2_real`: for fixed k, \|#{n ≥ 3 first reaching 4 after k odd and m even steps, n ≡ ρ (mod 3^j)} - W(k, m)/3^(k+j-1)\| < C(m-2, k-1) (C4's proof at modulus 3^(k+j), via `dvd_shift_iff`); B2 for fixed k | 2.13 |
 
@@ -336,5 +340,6 @@ cd lean
 lake build
 ```
 
-`WalkCertOK.lean` is the slow module: about 10 minutes and up to 21 GB of memory (the floating-point
-iteration in Lean's interpreter, then the kernel checks); everything else builds in a few minutes.
+`WalkCertOK.lean` is the slow module: about 13 minutes and 4 GB of memory (the floating-point
+iteration in Lean's interpreter, then the 601 window checks in the kernel); everything else builds
+in a few minutes.

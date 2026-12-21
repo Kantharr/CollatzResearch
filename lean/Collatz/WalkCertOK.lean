@@ -1,16 +1,17 @@
-import Collatz.WalkData
+import Collatz.WalkWin
 
 /-!
-# The walk certificate holds (checked by the kernel)
+# The walk certificate holds (checked by the kernel, window by window)
 
 `#emit_cert` evaluates `Hcert` (the floating-point potential of `WalkData.lean`, rounded to
-integers) at elaboration time and adds its 300,001 values as the definition `HKchunks`, in chunks of
-500 so that no term is deep, together with the tail value `hNK` and the minimum `loK`; it also adds
-the reward bounds `EKchunks` (`E 0 = 2^64`, `E (j+1) = ⌈E j · Q / 2^64⌉`). How these numbers were
-found is irrelevant: each part of the check below is evaluated by the kernel (`decide +kernel`), so
-`cert_valid` uses only the standard axioms. The parts are separate theorems so that each kernel
-evaluation stays small (the slow step of this module is the floating-point iteration, run by Lean's
-interpreter, a few minutes).
+integers) at elaboration time and adds its 300,001 values as the definition `HKchunks`, 601 chunks of
+500 cells (the last chunk is the tail cell), with their minimum `loK`, and the reward bounds
+`EKchunks` (`E 0 = 2^64`, `E (j+1) = ⌈E j · Q / 2^64⌉`). How these numbers were found is irrelevant.
+
+`#check_windows` then proves `win_c : winOK HKchunks EKchunks loK c = true` for `c = 0, ..., 600`,
+each by `decide +kernel` (a kernel evaluation over at most 2,000 numbers), and chains them into
+`all_win`; `valid_of_windows` (`WalkWin.lean`) turns this into `cert_valid`. Only the standard
+axioms are used, and the declarations are small enough for every kernel of `lake check --paranoid`.
 -/
 
 namespace Collatz.WalkCert
@@ -42,8 +43,8 @@ private def rewardBounds : List ℕ := Id.run do
     v := (v * Q + sc - 1) / sc
   return out.toList
 
-/-- Add `Hcert` as kernel data: `HKchunks`, `hNK` (its last value) and `loK` (its minimum), and the
-reward bounds `EKchunks`. -/
+/-- Add `Hcert` as kernel data: `HKchunks` and `loK` (its minimum), and the reward bounds
+`EKchunks`. -/
 elab "#emit_cert" : command => do
   let h ← evalHcert
   let nat := mkConst ``Nat
@@ -53,31 +54,37 @@ elab "#emit_cert" : command => do
     mkListExpr listNat ((chunksOf 500 xs).map fun c => mkListExpr nat (c.map mkRawNatLit))
   addData `Collatz.WalkCert.HKchunks listListNat (chunked h.toList)
   addData `Collatz.WalkCert.EKchunks listListNat (chunked rewardBounds)
-  addData `Collatz.WalkCert.hNK nat (mkRawNatLit h.back!)
   addData `Collatz.WalkCert.loK nat (mkRawNatLit (h.foldl min sc))
 
 #emit_cert
 
-/-- The potential values `H 0, ..., H nC` (scale `2^64`). -/
-noncomputable def HK : List ℕ := HKchunks.flatten
-/-- The reward bounds `E 0, ..., E nC` (scale `2^64`). -/
-noncomputable def EK : List ℕ := EKchunks.flatten
+/-- The window test as a predicate on `c`. -/
+def WinP (c : ℕ) : Prop := winOK HKchunks EKchunks loK c = true
 
-theorem part_len : partLen HK EK = true := by decide +kernel
-theorem part_e0 : partE0 EK = true := by decide +kernel
-theorem part_erec : partErec EK = true := by decide +kernel
-theorem part_up0 : partUp0 HK EK = true := by decide +kernel
-theorem part_up1 : partUp1 HK EK = true := by decide +kernel
-theorem part_dn0 : partDn0 HK = true := by decide +kernel
-theorem part_dn1 : partDn1 HK = true := by decide +kernel
-theorem part_last : partLast HK hNK = true := by decide +kernel
-theorem part_tailUp : partTailUp HK EK hNK = true := by decide +kernel
-theorem part_tailDn : partTailDn HK hNK = true := by decide +kernel
-theorem part_range : partRange HK loK = true := by decide +kernel
+/-- Prove `win_c : WinP c` for `c ≤ 600` by `decide +kernel`, then `all_win : AllLe WinP 600` as a
+chain of `And.intro`. -/
+elab "#check_windows" : command => do
+  for c in [0:601] do
+    let id := mkIdent (Name.mkSimple s!"win_{c}")
+    let n := Syntax.mkNumLit (toString c)
+    let hk := mkIdent `Collatz.WalkCert.HKchunks
+    let ek := mkIdent `Collatz.WalkCert.EKchunks
+    let lo := mkIdent `Collatz.WalkCert.loK
+    let wo := mkIdent ``Collatz.WalkCert.winOK
+    elabCommand (← `(theorem $id : $wo $hk $ek $lo $n = true := by decide +kernel))
+  let P := mkConst ``Collatz.WalkCert.WinP
+  let allLe (n : ℕ) : Expr := mkApp2 (mkConst ``Collatz.WalkCert.AllLe) P (mkRawNatLit n)
+  let mut prf := mkConst (Name.mkStr `Collatz.WalkCert "win_0")
+  for c in [1:601] do
+    prf := mkApp4 (mkConst ``And.intro) (allLe (c - 1)) (mkApp P (mkRawNatLit c)) prf
+      (mkConst (Name.mkStr `Collatz.WalkCert s!"win_{c}"))
+  liftCoreM <| addDecl <| .thmDecl
+    { name := `Collatz.WalkCert.all_win, levelParams := [], type := allLe 600, value := prf }
 
-/-- **The certificate is valid** (kernel-checked; standard axioms only). -/
-theorem cert_valid : Valid (fun i => HK.getD i 0) (fun i => EK.getD i 0) loK :=
-  valid_of_parts part_len part_e0 part_erec part_up0 part_up1 part_dn0 part_dn1 part_last
-    part_tailUp part_tailDn part_range
+#check_windows
+
+/-- **The certificate is valid** (every window checked by the kernel). -/
+theorem cert_valid : Valid (chunkCell HKchunks) (chunkCell EKchunks) loK :=
+  valid_of_windows fun c hc => AllLe.get all_win c hc
 
 end Collatz.WalkCert
