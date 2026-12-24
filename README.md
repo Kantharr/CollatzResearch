@@ -23,6 +23,7 @@ its `data/`.
 │                         its distribution, how trajectories enter 4, and searches for large P
 ├── c5.py              -- C5: why the C4 error is negative (dead walk values near the top of the word)
 ├── c5proof.py         -- C5 proved: the model is the top face of a periodic simplex sum; finite checks; next term 11/6
+├── allorders.py       -- the C4 error to all orders: exact formula, constants independent of k, explicit sign (needs numpy)
 ├── cyclebound.py      -- Hercher's Theorem 27: constant 3/4 -> 0.7230 (certificate), limit 1/(2 ln 2)
 ├── b2fixedk.py        -- B2 for fixed k: residues mod 3^j of N(k, m) checked against the Lean bound
 ├── entryshares.py     -- entry shares 93.8 / 3.8 / 2.4%: observed, and a 3-adic hit-probability model
@@ -33,7 +34,8 @@ its `data/`.
 
 ## Requirements
 
-- Python 3.10 or later, standard library only (`py -3` on this machine is 3.14).
+- Python 3.10 or later, standard library only (`py -3` on this machine is 3.14), except that
+  `cycles.py`, `cyclebound.py` and `cmax.py` need `mpmath` and `allorders.py` needs `numpy`.
 
 ## Scripts
 
@@ -147,6 +149,20 @@ face coordinates only (x_1, x_2 - x_1) interacts (all six pairs on the k = 4 tor
 does not settle on the k = 5 torus), and the two period means are 13/12 (top face) and 3/4 (that
 pair). Exit code 1 if a check fails. About 28 s.
 
+### allorders.py
+
+```sh
+py -3 ../collatz-tools/allorders.py --k 3 4 5 6 7 --out data/c5
+```
+
+Checks the theorem that extends C5 to all orders (notes section 2.20): for k >= 3 and m >= 0,
+3^(k-1) N(k, m) - W(k, m) = g_1 C(m, k-2) + g_2 C(m, k-3) + ... + g_(k-2) C(m, 1) + p_k(m), where p_k has
+period 2 * 3^(k-1) and the constants g_j do not depend on k. It tests the vanishing lemma behind the proof
+on the full tori for conductor 3^3 and 3^4 (floating point), computes the constants exactly for each k and
+compares them, checks that the remainder is periodic over three periods (exact), and derives from the
+formula the m from which N(k, m) < W(k, m)/3^(k-1) always holds. Needs numpy. Exit code 1 if a check fails.
+About 70 s, nearly all of it for k = 7.
+
 ### cyclebound.py
 
 ```sh
@@ -257,6 +273,10 @@ signs on k + m <= 56: 636 negative, 41 positive (27 with k = 2, the rest with m 
 0.378, 0.126, 0.0315, 0.0063 for k = 3..8; (P E - E2)/m^(k-4) with E2 = -(2/3) C(m-1, k-2) +
 (11/6) C(m, k-3) at m = 800: 20.3 (k = 4, bounded periodic), 2.24, 0.954, 0.309, 0.075 for k = 4..8.
 
+`allorders.py --k 3 4 5 6 7`: all checks PASS; constants -2/3, 5/2, 47/36, -1975/72, -274331/432; the error is
+negative for every m >= 17, 19, 25, 33, 47 (k = 3 .. 7), and the only m > k where it is not are 9-11, 8-10,
+9-12, 11-14 and none.
+
 `cyclebound.py`: X0 >= 3780.385, 2835.2888, 2733.2184, 2726.9714 * 2^60 for c = 1, 3/4, 0.7230,
 1/(2 ln 2); certificate for c = 0.7230 at D = 1e-5 converged after 142 sweeps, exact check VALID, range(h) <=
 0.810931780072; rotation average 0.721348.
@@ -304,6 +324,9 @@ Checks run on 2026-12-20 (Lean 4.36.0):
   propext, Quot.sound, Classical.choice (about 70 min). Before the certificate was split into
   windows, the four independent checkers stopped at their resource limits (timeout, stack
   overflow, fuel) on its whole-list computations.
+- Rerun on 2026-12-21 to 23 on a new export whose theorem list was compared with the file: five of
+  the six accept; con-leche rejected nothing but did not finish. Its memory grows with each of the
+  601 window theorems, and it was stopped at about 61 GB.
 
 | File | Theorem | Notes section |
 |---|---|---|
