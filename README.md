@@ -29,6 +29,7 @@ its `data/`.
 ├── entryshares.py     -- entry shares 93.8 / 3.8 / 2.4%: observed, and a 3-adic hit-probability model
 ├── cmax.py            -- A': the largest c for each k, and O1 / O1' for every n with a bounded number of odd steps (scale + excursion lemma)
 ├── cmaxscan.c         -- the scan of cmax.py in C (multithreaded): candidates for B = 10^9 .. 10^11, read by cmax.py --scan-file
+├── hercher29.c        -- Hercher's Corollary 29 at X0 = 2^71: exhaustive case search with residue classes (multithreaded, resumable)
 └── lean/              -- Lean 4 + Mathlib formalization of the main theorems (see "Lean" below)
 ```
 
@@ -236,6 +237,25 @@ interval arithmetic, as for its own scan. Checked: identical `cmax.py` output at
 same candidates at 10^8 with a 10^6 table, and k, m against Python for n whose trajectories pass
 2^64 (`./cmaxscan km n ...`). Times with 12 threads: 10^9 20 s, 10^10 92 s, 10^11 17 min.
 
+### hercher29.c
+
+```sh
+gcc -O2 -pthread -o hercher29 ../collatz-tools/hercher29.c -lm
+./hercher29 test 20 0                                   # self-test against exact trajectories
+./hercher29 sample 300 12                               # speed and an estimate of the total
+./hercher29 run run_3781.log 12 DEADLINE_EPOCH 3781 30  # the search; stops at the deadline, resumes from the log
+```
+
+A second, separately written check of the conclusion of Hercher's Corollary 29, at Barina's verification limit
+X0 = 2^71 (Hercher needs only 1536 * 2^60). Claim: every nontrivial cycle with all members >= 2^71 has
+sum T(n_i) <= K/(3781 * 2^60), so K > 1.375 * 10^11 and the cycle has at least 355,504,839,929 members (shortcut
+map). The bound is Hercher's, not new. The program fixes the parity bits of a run's first member one at a time and
+closes a case when that member is >= U = 3781 * 2^60 (A), when its completed runs satisfy the bound (B), or, once
+only one integer below U is left in the residue class mod 2^j, by following it exactly (I, or X if it falls below
+X0). Residues and followed values are 128-bit integers; the bounds are double precision with a relative slack of
+10^-12. It is a computation, not a formal proof. The proof outline is in the comment at the top; notes section
+2.21. Exit code 1 on any error. The full search takes about 22 h on 12 threads.
+
 ## Expected output
 
 `patterns.py 1 1000000`: P1-P8 `HOLDS`; longest word n = 837799, 522 steps (k = 195, m = 327).
@@ -258,6 +278,12 @@ holds on all 756 pairs with k + m <= 56.
 through -5, the 18-cycle through -17). X0 = 2^40 gives m >= 17,087,915 (Eliahou 1993). X0 = 2^71 gives
 k >= 72,057,431,991 and length >= 186,265,759,595. The next bound (length 355,504,839,929) starts at
 X0 = 3780.385 * 2^60.
+
+`hercher29 run ... 3781 30`: 418,315 units, 15,549,122,945,714 nodes; closed A 1,275,728,373,017,
+B 5,742,592,382,488, I 355,484,289,110, X 400,756,428,242; errors 0; max depth 71, max block 51 runs, max exact
+steps 165; every case closed (2026-12-25). With 2731 instead of 3781 (c = 3/4, Theorem 27): 718 nodes, blocks of
+at most 4 runs, every case closed, under 1 s. `test 16 0`, `test 20 0`, `test 71 2000000`: 0 violations, 0 Terras
+mismatches.
 
 
 `products.py --max 10000000 --depth 60 --beam 50000 --beam-depth 1000`: peeling recovers all
