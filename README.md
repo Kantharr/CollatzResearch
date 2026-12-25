@@ -24,6 +24,7 @@ its `data/`.
 ├── c5.py              -- C5: why the C4 error is negative (dead walk values near the top of the word)
 ├── c5proof.py         -- C5 proved: the model is the top face of a periodic simplex sum; finite checks; next term 11/6
 ├── allorders.py       -- the C4 error to all orders: exact formula, constants independent of k, explicit sign (needs numpy)
+├── gammarule.py       -- a rule for the constants of allorders.py: coefficients of the density of a random backward walk at 4
 ├── cyclebound.py      -- Hercher's Theorem 27: constant 3/4 -> 0.7230 (certificate), limit 1/(2 ln 2)
 ├── b2fixedk.py        -- B2 for fixed k: residues mod 3^j of N(k, m) checked against the Lean bound
 ├── entryshares.py     -- entry shares 93.8 / 3.8 / 2.4%: observed, and a 3-adic hit-probability model
@@ -164,6 +165,19 @@ compares them, checks that the remainder is periodic over three periods (exact),
 formula the m from which N(k, m) < W(k, m)/3^(k-1) always holds. Needs numpy. Exit code 1 if a check fails.
 About 70 s, nearly all of it for k = 7.
 
+### gammarule.py
+
+```sh
+py -3 ../collatz-tools/gammarule.py --n 10 --out data/c5
+```
+
+The rule for the constants g_j of `allorders.py` (notes section 2.22): with S = sum_j 3^j 2^(-y_j), y_j positions with
+independent geometric gaps (parameter p = u/(1+u); Tao's Syracuse random variable), g_1 u^2 + g_2 u^3 + ... is the
+3-adic density of S at 4 minus 1/(2+u). The density satisfies f(x) = 3p f((2x-1)/3) + (1-p) f(2x), so each order in p is
+one running sum along 1, 2, 4, ... mod 3^(n+1). The script computes g_1 .. g_(n-1) exactly, compares g_1 .. g_6 with the
+values from the counts N(k, m), and checks the four-point formula for the new part at each level, which explains why the
+mean of p_k is g_(k-1). Exit code 1 if a check fails. n = 10 takes about 2 s, n = 12 about 15 s.
+
 ### cyclebound.py
 
 ```sh
@@ -278,6 +292,9 @@ holds on all 756 pairs with k + m <= 56.
 through -5, the 18-cycle through -17). X0 = 2^40 gives m >= 17,087,915 (Eliahou 1993). X0 = 2^71 gives
 k >= 72,057,431,991 and length >= 186,265,759,595. The next bound (length 355,504,839,929) starts at
 X0 = 3780.385 * 2^60.
+
+`gammarule.py --n 12`: all checks `PASS`; g_1 .. g_9 = -2/3, 5/2, 47/36, -1975/72, -274331/432, 4905371/864,
+719809583/5184, -64849635711/128, -110318824679411/62208.
 
 `hercher29 run ... 3781 30`: 418,315 units, 15,549,122,945,714 nodes; closed A 1,275,728,373,017,
 B 5,742,592,382,488, I 355,484,289,110, X 400,756,428,242; errors 0; max depth 71, max block 51 runs, max exact
