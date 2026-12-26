@@ -13,6 +13,7 @@ import Collatz.C6
 import Collatz.Terras
 import Collatz.B2k
 import Collatz.AllOrders
+import Collatz.SecondOrder
 import Collatz.WalkData
 import Collatz.WalkWin
 import Collatz.WalkCertOK
