@@ -282,4 +282,236 @@ theorem E_bound_real {k : ℕ} (hk : 2 ≤ k) (m : ℕ) :
   rw [← Nc_eq_card_real (by omega)]
   exact E_bound hk m
 
+/-! ## The explicit bound for `m ≥ 24 k²` -/
+
+theorem three_dvd_two_pow_sub (a j : ℕ) : (3 : ℤ) ∣ 2 ^ a - 2 ^ j ↔ j % 2 = a % 2 := by
+  have h1 := two_pow_mod_three a
+  have h2 := two_pow_mod_three j
+  generalize (2 : ℤ) ^ a = u at *
+  generalize (2 : ℤ) ^ j = v at *
+  split_ifs at h1 h2 <;> omega
+
+/-- Signed sum of `C(j, K)` over `j < m`, `+` on the parity class `r`, `-` on the other. -/
+def gsum (K r m : ℕ) : ℤ := ∑ j ∈ range m, (if j % 2 = r then (j.choose K : ℤ) else -(j.choose K : ℤ))
+
+/-- The signed sum is squeezed by its top term: its sign is fixed by the parity of the next index. -/
+theorem gsum_bounds (K r : ℕ) (hr : r < 2) (m : ℕ) :
+    (m % 2 = r → -(((m - 1).choose K : ℕ) : ℤ) ≤ gsum K r m ∧ gsum K r m ≤ 0) ∧
+    (m % 2 ≠ r → 0 ≤ gsum K r m ∧ gsum K r m ≤ ((m - 1).choose K : ℤ)) := by
+  induction m with
+  | zero => simp [gsum]
+  | succ m ih =>
+    have hmono : ((m - 1).choose K : ℤ) ≤ (m.choose K : ℤ) := by
+      exact_mod_cast Nat.choose_le_choose K (Nat.sub_le m 1)
+    have hs : gsum K r (m + 1) = gsum K r m + (if m % 2 = r then (m.choose K : ℤ) else -(m.choose K : ℤ)) := by
+      simp only [gsum, sum_range_succ]
+    rw [hs, Nat.add_sub_cancel]
+    by_cases h : m % 2 = r
+    · obtain ⟨h1, h2⟩ := ih.1 h
+      rw [if_pos h]
+      exact ⟨fun h' => absurd h' (by omega), fun _ => ⟨by linarith, by linarith⟩⟩
+    · obtain ⟨h1, h2⟩ := ih.2 h
+      rw [if_neg h]
+      exact ⟨fun _ => ⟨by linarith, by linarith⟩, fun h' => absurd (by omega) h'⟩
+
+theorem two_par_sum (K r m : ℕ) :
+    2 * ∑ j ∈ range m, (if j % 2 = r then (j.choose K : ℤ) else 0) = (m.choose (K + 1) : ℤ) + gsum K r m := by
+  rw [gsum, ← sum_range_choose_hockey, mul_sum, ← sum_add_distrib]
+  apply sum_congr rfl
+  intro j _
+  split_ifs <;> ring
+
+/-- `A_1`: the top element has a fixed parity, so at most the larger parity class counts. -/
+theorem Ac_one_le (K m : ℕ) (y : ℤ) :
+    2 * (Ac (K + 1) 1 m y : ℤ) ≤ (m.choose (K + 1) : ℤ) + ((m - 1).choose K : ℤ) := by
+  rw [Ac_one_sum]
+  by_cases hex : ∃ j0 < m, (3 : ℤ) ∣ 2 ^ m * y - 2 ^ j0
+  · obtain ⟨j0, -, hj0⟩ := hex
+    have hle : ∑ j ∈ range m, (if (3 : ℤ) ∣ 2 ^ m * y - 2 ^ j then (j.choose K : ℤ) else 0) ≤
+        ∑ j ∈ range m, (if j % 2 = j0 % 2 then (j.choose K : ℤ) else 0) := by
+      apply sum_le_sum
+      intro j _
+      split_ifs with h1 h2
+      · exact le_rfl
+      · have h := dvd_sub h1 hj0
+        rw [sub_sub_sub_cancel_left] at h
+        exact absurd ((three_dvd_two_pow_sub j0 j).mp h) h2
+      · positivity
+      · exact le_rfl
+    have hb := gsum_bounds K (j0 % 2) (Nat.mod_lt _ (by norm_num)) m
+    have h2 := two_par_sum K (j0 % 2) m
+    have hg : gsum K (j0 % 2) m ≤ ((m - 1).choose K : ℤ) := by
+      by_cases h : m % 2 = j0 % 2
+      · exact le_trans (hb.1 h).2 (by positivity)
+      · exact (hb.2 h).2
+    linarith
+  · push_neg at hex
+    rw [sum_eq_zero (fun j hj => if_neg (hex j (mem_range.mp hj)))]
+    positivity
+
+/-- **Coarse bound.** `3^j A_j(K, m, x) ≤ 2 C(m, K)` for `j ≤ K` and `m ≥ 24 K²`. -/
+theorem coarse : ∀ (K m : ℕ) (x : ℤ) (j : ℕ), j ≤ K → 24 * K ^ 2 ≤ m →
+    3 ^ j * (Ac K j m x : ℚ) ≤ 2 * (m.choose K : ℚ) := by
+  intro K
+  induction K with
+  | zero =>
+    intro m x j hj _
+    obtain rfl : j = 0 := by omega
+    rw [Ac_level_zero]
+    norm_num
+  | succ K ih =>
+    intro m x j hj hm
+    have hmK : 24 * K ^ 2 ≤ m := le_trans (Nat.mul_le_mul_left 24 (Nat.pow_le_pow_left (Nat.le_succ K) 2)) hm
+    have hC0 : (0 : ℚ) ≤ (m.choose K : ℚ) := by positivity
+    have hC1 : (0 : ℚ) ≤ (m.choose (K + 1) : ℚ) := by positivity
+    have key : (3 + 24 * K : ℚ) * (m.choose K : ℚ) ≤ (m.choose (K + 1) : ℚ) := by
+      have hKm : K ≤ m := by nlinarith
+      obtain ⟨d, rfl⟩ : ∃ d, m = d + K := ⟨m - K, by omega⟩
+      have hr := Nat.choose_succ_right_eq (d + K) K
+      rw [Nat.add_sub_cancel] at hr
+      have hrq : ((d + K).choose (K + 1) : ℚ) * ((K : ℚ) + 1) = ((d + K).choose K : ℚ) * d := by exact_mod_cast hr
+      have hmq : (24 * ((K : ℚ) + 1) ^ 2) ≤ d + K := by exact_mod_cast hm
+      have hd : (3 + 24 * K : ℚ) * (K + 1) ≤ d := by nlinarith
+      apply le_of_mul_le_mul_right _ (by positivity : (0 : ℚ) < K + 1)
+      calc (3 + 24 * K : ℚ) * ((d + K).choose K : ℚ) * (K + 1) = ((d + K).choose K : ℚ) * ((3 + 24 * K) * (K + 1)) := by ring
+        _ ≤ ((d + K).choose K : ℚ) * d := mul_le_mul_of_nonneg_left hd hC0
+        _ = _ := hrq.symm
+    rcases j with _ | i
+    · rw [Ac_level_zero]
+      norm_num
+      linarith
+    · have htel : 3 ^ (i + 1) * (Ac (K + 1) (i + 1) m x : ℚ) =
+          3 * (Ac (K + 1) 1 m x : ℚ) + ∑ l ∈ range i, Dc (l + 1) (K + 1) m x := by
+        have h := sum_range_sub (fun l => (3 : ℚ) ^ (l + 1) * (Ac (K + 1) (l + 1) m x : ℚ)) i
+        simp only [Dc]
+        rw [h]
+        simp only [zero_add, pow_one]
+        ring
+      have hD : ∑ l ∈ range i, Dc (l + 1) (K + 1) m x ≤ 12 * K * (m.choose K : ℚ) := by
+        calc ∑ l ∈ range i, Dc (l + 1) (K + 1) m x ≤ ∑ l ∈ range i, |Dc (l + 1) (K + 1) m x| :=
+              sum_le_sum (fun l _ => le_abs_self _)
+          _ ≤ ∑ l ∈ range i, 12 * (m.choose K : ℚ) := by
+              apply sum_le_sum
+              intro l hl
+              have hl' := mem_range.mp hl
+              have h1 := Dc_bound l K m x (by omega)
+              have h2 := ih m x l (by omega) hmK
+              linarith
+          _ = (i : ℚ) * (12 * (m.choose K : ℚ)) := by rw [sum_const, card_range, nsmul_eq_mul]
+          _ ≤ 12 * K * (m.choose K : ℚ) := by
+              have : (i : ℚ) ≤ K := by exact_mod_cast (by omega : i ≤ K)
+              nlinarith
+      have hA1 : 2 * (Ac (K + 1) 1 m x : ℚ) ≤ (m.choose (K + 1) : ℚ) + (m.choose K : ℚ) := by
+        have h := Ac_one_le K m x
+        have h' : (((m - 1).choose K : ℕ) : ℤ) ≤ (m.choose K : ℤ) := by
+          exact_mod_cast Nat.choose_le_choose K (Nat.sub_le m 1)
+        have h'' : 2 * (Ac (K + 1) 1 m x : ℤ) ≤ (m.choose (K + 1) : ℤ) + (m.choose K : ℤ) := by linarith
+        exact_mod_cast h''
+      rw [htel]
+      linarith
+
+/-- **Corollary 2, first part.** `|E(k, m)| ≤ 4 (k-1) C(m, k-1)` for `m ≥ 24 k²`. -/
+theorem E_explicit {k : ℕ} (hk : 2 ≤ k) {m : ℕ} (hm : 24 * k ^ 2 ≤ m) :
+    |Ec k m| ≤ 4 * ((k - 1 : ℕ) : ℚ) * (m.choose (k - 1) : ℚ) := by
+  have hm' : 24 * (k - 1) ^ 2 ≤ m :=
+    le_trans (Nat.mul_le_mul_left 24 (Nat.pow_le_pow_left (Nat.sub_le k 1) 2)) hm
+  calc |Ec k m| ≤ 2 * ∑ j ∈ range (k - 1), 3 ^ j * (Ac (k - 1) j m 4 : ℚ) := E_bound hk m
+    _ ≤ 2 * ∑ j ∈ range (k - 1), 2 * (m.choose (k - 1) : ℚ) := by
+        apply mul_le_mul_of_nonneg_left _ (by norm_num)
+        apply sum_le_sum
+        intro j hj
+        exact coarse (k - 1) m 4 j (by have := mem_range.mp hj; omega) hm'
+    _ = 4 * ((k - 1 : ℕ) : ℚ) * (m.choose (k - 1) : ℚ) := by
+        rw [sum_const, card_range, nsmul_eq_mul]
+        ring
+
+/-- `W(k, m) ≥ C(m-1, k)/2`: the top element has the parity of `m`, the class holding the larger binomials. -/
+theorem Wc_lower {k : ℕ} (hk : 1 ≤ k) (m : ℕ) : ((m - 1).choose k : ℚ) ≤ 2 * (Wc k m : ℚ) := by
+  rw [← Ac_eq_Wc hk]
+  obtain ⟨K, rfl⟩ : ∃ K, k = K + 1 := ⟨k - 1, by omega⟩
+  rcases m with _ | n
+  · simp
+  · have hsum := Ac_one_sum K (n + 1) 4
+    rw [sum_range_succ] at hsum
+    have e4 : (2 : ℤ) ^ (n + 1) * 4 = 2 ^ (n + 3) := by ring
+    have hlast : ¬ (3 : ℤ) ∣ 2 ^ (n + 1) * 4 - 2 ^ n := by
+      rw [e4, three_dvd_two_pow_sub]
+      omega
+    rw [if_neg hlast, add_zero] at hsum
+    have hc : ∀ j ∈ range n, (if (3 : ℤ) ∣ 2 ^ (n + 1) * 4 - 2 ^ j then (j.choose K : ℤ) else 0) =
+        if j % 2 = (n + 3) % 2 then (j.choose K : ℤ) else 0 := by
+      intro j _
+      rw [e4]
+      simp only [three_dvd_two_pow_sub]
+    rw [sum_congr rfl hc] at hsum
+    have h2 := two_par_sum K ((n + 3) % 2) n
+    have hb := (gsum_bounds K ((n + 3) % 2) (Nat.mod_lt _ (by norm_num)) n).2 (by omega)
+    have h3 : ((n + 1 - 1).choose (K + 1) : ℤ) ≤ 2 * (Ac (K + 1) 1 (n + 1) 4 : ℤ) := by
+      rw [Nat.add_sub_cancel, hsum]
+      linarith [hb.1]
+    exact_mod_cast h3
+
+/-- **Corollary 2.** For `k ≥ 2` and `m ≥ 24 k²`: `|3^(k-1) N(k, m) - W(k, m)| ≤ (9 k² / m) W(k, m)`. -/
+theorem ratio_bound {k : ℕ} (hk : 2 ≤ k) {m : ℕ} (hm : 24 * k ^ 2 ≤ m) :
+    |Ec k m| ≤ 9 * (k : ℚ) ^ 2 / m * Wc k m := by
+  have hE := E_explicit hk hm
+  have hW := Wc_lower (by omega : 1 ≤ k) m
+  obtain ⟨K, rfl⟩ : ∃ K, k = K + 1 := ⟨k - 1, by omega⟩
+  have h24 : 24 * (K + 1) ≤ m := le_trans (Nat.mul_le_mul_left 24 (Nat.le_self_pow two_ne_zero _)) hm
+  obtain ⟨d, rfl⟩ : ∃ d, m = d + K + 1 := ⟨m - K - 1, by omega⟩
+  simp only [Nat.add_sub_cancel] at hE hW
+  have hA : ((d + K + 1).choose K : ℚ) * ((d : ℚ) + 1) = ((d + K).choose K : ℚ) * ((d : ℚ) + K + 1) := by
+    have h := Nat.choose_mul_succ_eq (d + K) K
+    rw [show d + K + 1 - K = d + 1 by omega] at h
+    exact_mod_cast h.symm
+  have hB : ((d + K).choose (K + 1) : ℚ) * ((K : ℚ) + 1) = ((d + K).choose K : ℚ) * d := by
+    have h := Nat.choose_succ_right_eq (d + K) K
+    rw [Nat.add_sub_cancel] at h
+    exact_mod_cast h
+  have hc : (0 : ℚ) ≤ ((d + K).choose K : ℚ) := by positivity
+  have hK : (0 : ℚ) ≤ K := by positivity
+  have hd0 : (0 : ℚ) ≤ d := by positivity
+  have hd23 : 23 * ((K : ℚ) + 1) ≤ d := by
+    have : (24 * ((K : ℚ) + 1)) ≤ d + K + 1 := by exact_mod_cast h24
+    linarith
+  have q1 : 8 * ((d : ℚ) + (K + 1)) ^ 2 ≤ 9 * (d : ℚ) ^ 2 := by
+    have ha : (0 : ℚ) ≤ d - 23 * (K + 1) := by linarith
+    nlinarith [mul_nonneg ha ha, mul_nonneg (by positivity : (0 : ℚ) ≤ K + 1) ha, sq_nonneg ((K : ℚ) + 1)]
+  have key : 8 * (K : ℚ) * (d + K + 1) ^ 2 ≤ 9 * (K + 1) * d * (d + 1) := by
+    have := mul_le_mul_of_nonneg_left q1 hK
+    nlinarith [mul_nonneg hK hd0, sq_nonneg (d : ℚ)]
+  have main : 8 * (K : ℚ) * ((d + K + 1).choose K : ℚ) * (d + K + 1) ≤
+      9 * ((K : ℚ) + 1) ^ 2 * ((d + K).choose (K + 1) : ℚ) := by
+    apply le_of_mul_le_mul_right _ (by positivity : (0 : ℚ) < ((d : ℚ) + 1) * (K + 1))
+    have e1 : 8 * (K : ℚ) * ((d + K + 1).choose K : ℚ) * (d + K + 1) * ((d + 1) * (K + 1)) =
+        8 * K * (K + 1) * (d + K + 1) ^ 2 * ((d + K).choose K : ℚ) := by
+      linear_combination (8 * (K : ℚ) * (K + 1) * (d + K + 1)) * hA
+    have e2 : 9 * ((K : ℚ) + 1) ^ 2 * ((d + K).choose (K + 1) : ℚ) * ((d + 1) * (K + 1)) =
+        9 * (K + 1) ^ 2 * (d + 1) * d * ((d + K).choose K : ℚ) := by
+      linear_combination (9 * ((K : ℚ) + 1) ^ 2 * (d + 1)) * hB
+    rw [e1, e2]
+    have := mul_le_mul_of_nonneg_left key (mul_nonneg (by positivity : (0 : ℚ) ≤ K + 1) hc)
+    nlinarith [this]
+  push_cast
+  rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+  have t1 := mul_le_mul_of_nonneg_right hE (by positivity : (0 : ℚ) ≤ (d : ℚ) + K + 1)
+  have t2 := mul_le_mul_of_nonneg_left hW (by positivity : (0 : ℚ) ≤ 9 * ((K : ℚ) + 1) ^ 2)
+  nlinarith [t1, t2, main]
+
+/-- The same for the integers themselves, as a ratio. -/
+theorem ratio_real {k : ℕ} (hk : 2 ≤ k) {m : ℕ} (hm : 24 * k ^ 2 ≤ m) :
+    0 < Wc k m ∧ |3 ^ (k - 1) * ((realSet k m).card : ℚ) / Wc k m - 1| ≤ 9 * (k : ℚ) ^ 2 / m := by
+  have hW := Wc_lower (by omega : 1 ≤ k) m
+  have h24 : 24 * k ≤ m := le_trans (Nat.mul_le_mul_left 24 (Nat.le_self_pow two_ne_zero k)) hm
+  have hkm : k ≤ m - 1 := by omega
+  have hpos : (0 : ℚ) < ((m - 1).choose k : ℚ) := by exact_mod_cast Nat.choose_pos hkm
+  have hWq : (0 : ℚ) < Wc k m := by linarith
+  refine ⟨by exact_mod_cast hWq, ?_⟩
+  rw [← Nc_eq_card_real (by omega)]
+  have e : 3 ^ (k - 1) * (Nc k m : ℚ) / Wc k m - 1 = Ec k m / Wc k m := by
+    unfold Ec
+    field_simp
+  rw [e, abs_div, abs_of_pos hWq, div_le_iff₀ hWq]
+  exact ratio_bound hk hm
+
 end Collatz
